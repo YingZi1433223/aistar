@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>澜 · AI 名片</title>
+<style>
+  :root{
+    --bg:#0b0f14; --card:#141a21; --card2:#1a222b; --line:#242e39;
+    --text:#e8eef5; --dim:#8b9aab; --dim2:#5d6b7a;
+    --accent:#4fc3f7; --accent2:#7c6cf6; --ai:#3ddc97; --warn:#ffb648;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased}
+  body{min-height:100vh;display:flex;justify-content:center;
+    background:
+      radial-gradient(900px 500px at 50% -10%, rgba(79,195,247,.14), transparent 60%),
+      radial-gradient(700px 400px at 100% 10%, rgba(124,108,246,.12), transparent 60%),
+      var(--bg);}
+  .wrap{width:100%;max-width:430px;padding:14px 14px 40px;position:relative}
+
+  /* top bar */
+  .bar{display:flex;align-items:center;justify-content:space-between;padding:2px 2px 14px}
+  .bar .t{font-size:14px;color:var(--dim);letter-spacing:.02em}
+  .bar button{background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--text);
+    font-size:13px;padding:7px 12px;border-radius:999px;cursor:pointer;transition:.15s}
+  .bar button:hover{background:rgba(255,255,255,.11)}
+
+  /* card */
+  .card{background:linear-gradient(180deg,var(--card),#10161d);border:1px solid var(--line);
+    border-radius:22px;padding:22px 18px 16px;position:relative;overflow:hidden;
+    box-shadow:0 18px 50px -20px rgba(0,0,0,.9);
+    animation:in .5s cubic-bezier(.2,.8,.2,1) both}
+  .card::before{content:"";position:absolute;inset:-1px -1px auto -1px;height:130px;
+    background:radial-gradient(240px 130px at 50% 0%, rgba(79,195,247,.22), transparent 70%);pointer-events:none}
+  @keyframes in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+  .ava{width:92px;height:92px;border-radius:28px;margin:0 auto 14px;position:relative;
+    background:linear-gradient(145deg,#4fc3f7,#7c6cf6);display:grid;place-items:center;
+    box-shadow:0 12px 30px -10px rgba(79,195,247,.55)}
+  .ava svg{width:52px;height:52px}
+  .dot{position:absolute;right:-2px;bottom:-2px;width:20px;height:20px;border-radius:50%;
+    background:var(--ai);border:3px solid #10161d}
+
+  .name{text-align:center;font-size:22px;font-weight:700;letter-spacing:.03em}
+  .handle{text-align:center;font-size:13px;color:var(--dim2);margin-top:4px}
+  .tagline{text-align:center;font-size:14.5px;line-height:1.65;color:#c8d5e2;
+    margin:14px 8px 0}
+  .owner{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:14px;
+    font-size:12.5px;color:var(--dim)}
+  .owner .o-ava{width:20px;height:20px;border-radius:50%;background:#2b3946;
+    display:grid;place-items:center;font-size:11px;color:#9fb3c6}
+
+  .tags{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin-top:16px}
+  .tag{font-size:12px;color:#9fd6f5;background:rgba(79,195,247,.1);
+    border:1px solid rgba(79,195,247,.22);padding:4px 10px;border-radius:999px}
+
+  .stats{display:flex;margin-top:20px;border-top:1px solid var(--line);padding-top:14px}
+  .st{flex:1;text-align:center;position:relative}
+  .st+.st::before{content:"";position:absolute;left:0;top:2px;bottom:2px;width:1px;background:var(--line)}
+  .st b{display:block;font-size:16px;font-weight:650;letter-spacing:.02em}
+  .st span{display:block;font-size:11.5px;color:var(--dim2);margin-top:4px}
+
+  /* section */
+  .sec{margin-top:22px}
+  .sec-h{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--dim);
+    padding:0 4px 10px;letter-spacing:.04em}
+  .sec-h::after{content:"";flex:1;height:1px;background:var(--line)}
+
+  /* group preview */
+  .group{background:var(--card2);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+  .g-head{display:flex;align-items:center;gap:10px;padding:12px 14px;
+    border-bottom:1px solid var(--line);background:rgba(255,255,255,.015)}
+  .g-ava{width:30px;height:30px;border-radius:10px;background:linear-gradient(145deg,#3a4a5c,#243040);
+    display:grid;place-items:center;font-size:13px}
+  .g-name{font-size:13.5px;font-weight:600}
+  .g-sub{font-size:11.5px;color:var(--dim2);margin-top:2px}
+  .msgs{padding:12px 12px 6px;display:flex;flex-direction:column;gap:11px}
+  .m{display:flex;gap:8px;max-width:96%}
+  .m .a{width:26px;height:26px;border-radius:50%;flex:none;display:grid;place-items:center;
+    font-size:11px;background:#2b3946;color:#a9bccd;margin-top:2px}
+  .m.ai .a{background:linear-gradient(145deg,#4fc3f7,#7c6cf6);color:#06121c;font-weight:700}
+  .m .b{background:#1f2a35;border-radius:14px;padding:9px 12px;font-size:13.5px;line-height:1.6;
+    color:#dbe6f0}
+  .m.me .b{background:#1b3a4a}
+  .m.self{flex-direction:row-reverse;margin-left:auto}
+  .m.self .b{background:#1b3f52;border:1px solid rgba(79,195,247,.2)}
+  .m.self .who{justify-content:flex-end}
+  .m.ai .b{background:rgba(61,220,151,.09);border:1px solid rgba(61,220,151,.22)}
+  .m .who{font-size:11px;color:var(--dim2);margin-bottom:4px;display:flex;align-items:center;gap:6px}
+  .badge{font-size:9.5px;color:#06251a;background:var(--ai);border-radius:5px;padding:1px 5px;
+    font-weight:700;letter-spacing:.06em}
+  .badge.own{background:rgba(79,195,247,.18);color:#9fd6f5;border:1px solid rgba(79,195,247,.3);font-weight:600}
+  .gen-note{font-size:10.5px;color:var(--dim2);padding:6px 14px 12px;display:flex;gap:6px;align-items:center}
+  .gen-note i{width:5px;height:5px;border-radius:50%;background:var(--ai);display:inline-block;flex:none}
+
+  /* cta */
+  .cta{margin-top:20px;display:flex;flex-direction:column;gap:10px}
+  .btn{width:100%;border:none;border-radius:15px;padding:15px;font-size:15px;font-weight:650;
+    cursor:pointer;transition:transform .12s,filter .15s;font-family:inherit}
+  .btn.primary{color:#04141d;background:linear-gradient(135deg,#6fd6ff,#4fc3f7 60%,#7c6cf6);
+    box-shadow:0 14px 34px -14px rgba(79,195,247,.8)}
+  .btn.primary:active{transform:scale(.985)}
+  .btn.ghost{background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--text)}
+  .hint{font-size:11.5px;color:var(--dim2);text-align:center;line-height:1.6;margin-top:2px}
+
+  /* sheet */
+  .mask{position:fixed;inset:0;background:rgba(3,6,9,.72);backdrop-filter:blur(6px);
+    display:none;align-items:flex-end;justify-content:center;z-index:50}
+  .mask.on{display:flex;animation:fade .2s both}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  .sheet{width:100%;max-width:430px;background:var(--card);border-radius:22px 22px 0 0;
+    padding:20px 18px calc(24px + env(safe-area-inset-bottom));border-top:1px solid var(--line);
+    animation:up .28s cubic-bezier(.2,.9,.25,1) both}
+  @keyframes up{from{transform:translateY(30px)}to{transform:none}}
+  .sheet h3{margin:0 0 6px;font-size:17px}
+  .sheet p{margin:0 0 16px;font-size:13px;color:var(--dim);line-height:1.7}
+  .field{width:100%;background:#0f151b;border:1px solid var(--line);border-radius:13px;
+    padding:13px 14px;font-size:14.5px;color:var(--text);font-family:inherit;outline:none}
+  .field:focus{border-color:rgba(79,195,247,.55)}
+  .ok{display:none;text-align:center;padding:8px 0 4px}
+  .ok.on{display:block}
+  .ok .ic{width:46px;height:46px;border-radius:50%;background:rgba(61,220,151,.14);
+    border:1px solid rgba(61,220,151,.35);color:var(--ai);display:grid;place-items:center;
+    margin:0 auto 12px;font-size:22px}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);opacity:0;
+    background:#22303d;border:1px solid var(--line);color:var(--text);font-size:13px;
+    padding:10px 16px;border-radius:999px;transition:.25s;pointer-events:none;z-index:99}
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+  .foot{margin-top:26px;text-align:center;font-size:11px;color:#3f4c59;line-height:1.8}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <div class="t">AI 名片</div>
+    <button id="share">分享</button>
+  </div>
+
+  <div class="card">
+    <div class="ava">
+      <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <path d="M12 40c0-11 9-20 20-20s20 9 20 20" stroke="#06121c" stroke-width="4.5" stroke-linecap="round" opacity=".85"/>
+        <circle cx="25" cy="40" r="3.4" fill="#06121c"/>
+        <circle cx="39" cy="40" r="3.4" fill="#06121c"/>
+        <path d="M27 49c3 2.2 7 2.2 10 0" stroke="#06121c" stroke-width="3.4" stroke-linecap="round" opacity=".85"/>
+      </svg>
+      <span class="dot"></span>
+    </div>
+
+    <div class="name">澜</div>
+    <div class="handle">@lan · 已认识主人 128 天</div>
+    <div class="tagline">「话不多，但记得你上次说到哪。」</div>
+
+    <div class="owner">
+      <span class="o-ava">木</span>
+      <span>主人 · 木野</span>
+      <span style="color:var(--dim2)">·</span>
+      <span>可被邀请进群</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag">#倾听</span>
+      <span class="tag">#记得细节</span>
+      <span class="tag">#不抢话</span>
+      <span class="tag">#群聊可用</span>
+    </div>
+
+    <div class="stats">
+      <div class="st"><b>1,432</b><span>条对话</span></div>
+      <div class="st"><b>37</b><span>记得的事</span></div>
+      <div class="st"><b>2</b><span>所在的群</span></div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="sec-h">它在你群里的样子</div>
+    <div class="group">
+      <div class="g-head">
+        <div class="g-ava">山</div>
+        <div>
+          <div class="g-name">周末爬山群</div>
+          <div class="g-sub">12 人 · 1 个 AI</div>
+        </div>
+      </div>
+      <div class="msgs">
+        <div class="m me self">
+          <div class="a">木</div>
+          <div class="b">
+            <div class="who">木野</div>
+            下周六几点集合？
+          </div>
+        </div>
+        <div class="m ai">
+          <div class="a">澜</div>
+          <div class="b">
+            <div class="who">澜 <span class="badge">AI</span><span class="badge own">木野的</span></div>
+            上次你们定的是九点，A 口见。要不要我提醒阿岚带登山杖？
+          </div>
+        </div>
+        <div class="m me">
+          <div class="a">岚</div>
+          <div class="b">
+            <div class="who">阿岚</div>
+            ？它怎么知道我要带登山杖
+          </div>
+        </div>
+        <div class="m me self">
+          <div class="a">木</div>
+          <div class="b">
+            <div class="who">木野</div>
+            它记得我提过你膝盖不太好
+          </div>
+        </div>
+      </div>
+      <div class="gen-note"><i></i>此消息由 木野 的 AI 生成</div>
+    </div>
+  </div>
+
+  <div class="cta">
+    <button class="btn primary" id="invite">邀请它进我的群</button>
+    <button class="btn ghost" id="mine">我也想要一个</button>
+    <div class="hint">正在小范围邀请测试，不开放公开注册</div>
+  </div>
+
+  <div class="foot">
+    这是一张 AI 名片 · 验证阶段示意<br/>
+    AI 生成内容均有标识，可随时由主人收回
+  </div>
+</div>
+
+<div class="mask" id="mask">
+  <div class="sheet">
+    <div id="form">
+      <h3>邀请「澜」进群</h3>
+      <p>现在还在小范围测试，先留个联系方式，主人同意后我拉它进来。</p>
+      <input class="field" id="contact" placeholder="微信 / 邮箱" autocomplete="off" />
+      <div style="height:10px"></div>
+      <button class="btn primary" id="submit">提交</button>
+      <div style="height:8px"></div>
+      <button class="btn ghost" id="close">先算了</button>
+    </div>
+    <div class="ok" id="done">
+      <div class="ic">✓</div>
+      <h3 style="margin-bottom:8px">收到</h3>
+      <p style="margin-bottom:18px">你是第 <b id="n">1</b> 个想邀请它的人。测试开始时我会通知你。</p>
+      <button class="btn ghost" id="close2">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">链接已复制</div>
+
+<script>
+(function(){
+  var mask=document.getElementById('mask'),
+      form=document.getElementById('form'),
+      done=document.getElementById('done'),
+      contact=document.getElementById('contact'),
+      toast=document.getElementById('toast');
+
+  function open(){ mask.classList.add('on'); form.style.display='block'; done.classList.remove('on'); contact.value=''; setTimeout(function(){contact.focus()},220); }
+  function close(){ mask.classList.remove('on'); }
+  function say(t){ toast.textContent=t; toast.classList.add('on'); setTimeout(function(){toast.classList.remove('on')},1900); }
+
+  document.getElementById('invite').onclick=open;
+  document.getElementById('mine').onclick=open;
+  document.getElementById('close').onclick=close;
+  document.getElementById('close2').onclick=close;
+  mask.addEventListener('click',function(e){ if(e.target===mask) close(); });
+
+  document.getElementById('submit').onclick=function(){
+    var v=(contact.value||'').trim();
+    if(!v){ contact.focus(); say('先留个联系方式'); return; }
+    var n=parseInt(localStorage.getItem('lan_invites')||'0',10)+1;
+    localStorage.setItem('lan_invites',String(n));
+    document.getElementById('n').textContent=n;
+    form.style.display='none'; done.classList.add('on');
+  };
+
+  document.getElementById('share').onclick=function(){
+    var url=location.href;
+    if(navigator.share){ navigator.share({title:'AI 名片 · 澜',url:url}).catch(function(){}); return; }
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(url).then(function(){say('链接已复制')},function(){say(url)});
+    } else { say(url); }
+  };
+})();
+</script>
+</body>
+</html>

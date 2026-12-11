@@ -1,0 +1,31 @@
+# ==== 凭据：任何情况下都不入库 ====
+03-服务端/secret.key
+03-服务端/data.json
+03-服务端/data.json.*
+05-工具/ssh/
+07-分发/*.pem
+**/*.pem
+**/*.p12
+**/*.jks
+**/*.key
+04-安卓/release.jks
+
+# ==== 运行时产物 ====
+03-服务端/files/
+03-服务端/_tmp/
+03-服务端/_deploy.tgz
+03-服务端/*.log
+node_modules/
+.DS_Store
+Thumbs.db
+st.json
+
+# 注：04-安卓/res/raw/aistar.pem 是自签公钥证书，已单独放行（tracked 不受 ignore 影响）
+
+# 二进制分发物内含生产地址，不入库（本地文件保留）
+07-分发/**/*.apk
+07-分发/**/*.zip
+*.local.md
+
+# 安卓编译产物（含烧进 class/dex 的地址）
+04-安卓/build/

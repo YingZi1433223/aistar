@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="pg" x1=".05" y1="0" x2=".95" y2="1">
+      <stop offset="0" stop-color="#8fbaff"/>
+      <stop offset=".52" stop-color="#5b8cff"/>
+      <stop offset="1" stop-color="#9a6bff"/>
+    </linearGradient>
+    <radialGradient id="gl" cx=".34" cy=".26" r=".8">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".46"/>
+      <stop offset=".52" stop-color="#ffffff" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="halo" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#6ea8ff" stop-opacity=".34"/>
+      <stop offset=".6" stop-color="#6ea8ff" stop-opacity=".09"/>
+      <stop offset="1" stop-color="#6ea8ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="aiFill" gradientUnits="userSpaceOnUse" x1="0" y1="46.73" x2="0" y2="60.649">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".7" stop-color="#f6f9ff"/>
+      <stop offset="1" stop-color="#e4eeff"/>
+    </linearGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="2.2"/>
+    </filter>
+    <filter id="aiShadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="0.62" stdDeviation="1.4" flood-color="#12224a" flood-opacity=".42"/>
+    </filter>
+    <clipPath id="botHalf"><rect x="0" y="54" width="108" height="54"/></clipPath>
+    <clipPath id="disc"><circle cx="54" cy="54" r="18"/></clipPath>
+    <clipPath id="aShape"><path d="M45.124 60.649 L49.135 46.73 L52.526 46.73 L56.545 60.649 Z"/></clipPath>
+  </defs>
+
+  <circle cx="54" cy="54" r="42" fill="url(#halo)"/>
+
+  <g transform="rotate(-16 54 54)">
+    <ellipse cx="54" cy="54" rx="30.6" ry="10.6" fill="none" stroke="#8fbaff" stroke-opacity=".38" stroke-width="0.75"/>
+    <ellipse cx="54" cy="54" rx="30.6" ry="10.6" fill="none" stroke="#bfe0ff" stroke-opacity=".9" stroke-width="1.5"/>
+  </g>
+
+  <circle cx="54" cy="54" r="18.2" fill="#5b8cff" opacity=".34" filter="url(#soft)"/>
+  <circle cx="54" cy="54" r="18" fill="url(#pg)"/>
+  <circle cx="54" cy="54" r="18" fill="url(#gl)"/>
+
+  <!-- AI 字标（与 icon-1024.svg 同比例） -->
+  <g filter="url(#aiShadow)" fill="url(#aiFill)">
+    <path d="M45.124 60.649 L49.135 46.73 L52.526 46.73 L56.545 60.649 Z M50.834 49.942 L48.422 60.649 L53.24 60.649 Z" fill-rule="evenodd"/>
+    <g clip-path="url(#aShape)">
+      <rect x="44.053" y="52.976" width="13.562" height="2.498"/>
+    </g>
+    <rect x="59.485" y="46.73" width="3.391" height="13.919" rx="0.18"/>
+  </g>
+
+  <g clip-path="url(#botHalf)">
+    <g clip-path="url(#disc)">
+      <g transform="rotate(-16 54 54)">
+        <ellipse cx="54" cy="54" rx="30.6" ry="10.6" fill="none" stroke="#bfe0ff" stroke-opacity=".95" stroke-width="1.5"/>
+      </g>
+    </g>
+  </g>
+</svg>

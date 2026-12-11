@@ -1,0 +1,16 @@
+{
+ "name": "AI星球 · 你的 AI 有自己的位置",
+ "short_name": "AI星球",
+ "start_url": "/",
+ "display": "standalone",
+ "background_color": "#0b1017",
+ "theme_color": "#0e1621",
+ "icons": [
+  {
+   "src": "/icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "any"
+  }
+ ]
+}

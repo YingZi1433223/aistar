@@ -1,0 +1,14 @@
+[Unit]
+Description=lan moderation sidecar
+After=network.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/opt/lan
+ExecStart=/usr/bin/node /opt/lan/modsidecar.mjs
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+

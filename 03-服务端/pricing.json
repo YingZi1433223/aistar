@@ -1,0 +1,30 @@
+{
+  "_note": "单价：元 / 每百万 token。口径：DeepSeek 官方定价页（峰值价；空闲时段为其半价）。prompt_tokens 含缓存命中部分，这里一律按『输入·缓存未命中』价计，属保守上限。表里没有的模型只显示 token，不猜金额。改价只改本文件，按 mtime 热加载，无需重启。",
+  "_updated": "2026-12-02",
+  "_source": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
+  "deepseek-chat": {
+    "in": 2,
+    "out": 8,
+    "note": "官网现未单列此旧模型名，按 deepseek-flash 高峰价暂估"
+  },
+  "deepseek-reasoner": {
+    "in": 2,
+    "out": 8,
+    "note": "官网现未单列此旧模型名，按 deepseek-flash 高峰价暂估"
+  },
+  "deepseek-flash": {
+    "in": 2,
+    "out": 8,
+    "note": "输入缓存未命中 2 元 / 输出 8 元（峰值）"
+  },
+  "deepseek-v4-flash": {
+    "in": 2,
+    "out": 8,
+    "note": "旧名，现由 DeepSeek-V4.1-Flash 提供服务"
+  },
+  "deepseek-v4-pro": {
+    "in": 9,
+    "out": 27,
+    "note": "输入缓存未命中 9 元 / 输出 27 元（峰值）"
+  }
+}

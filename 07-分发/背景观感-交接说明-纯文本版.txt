@@ -1,0 +1,191 @@
+AI星球 · 背景观感重做（纯前端）交接说明
+版本 0.1 · 2026-11-23 · 交给任意 AI 开发者 · 单文件，可整段复制
+
+======================================================================
+一、一句话任务
+======================================================================
+把「设置 → 外观」里的 5 个背景预设，从「点了几乎看不出区别」做成「一眼能认出、切起来有质感」。
+只允许改前端（style.css / app.js），不许碰服务端、不许部署、不许动安卓壳。
+
+验收的最终标准只有一句：把同一屏的 5 张截图并排放在一起，别人能立刻说出「这是五种不同的外观」，而不是「好像都差不多黑」。
+
+======================================================================
+二、边界（能改什么、不能改什么）
+======================================================================
+可以改：
+  C:/Users/LBH/Documents/deepseek AI/AI星球/03-服务端/public/style.css
+  C:/Users/LBH/Documents/deepseek AI/AI星球/03-服务端/public/app.js
+  index.html 仅在确实需要新增一层纯装饰 DOM 时改，且不得改动既有 id。
+
+不许改：
+  03-服务端/server.mjs、moderation.mjs、pricing.json、modwords.txt
+  public/index.html 里已有的 id 与 DOM 层级
+  04-安卓/*（安卓壳）、05-工具/build-apk.sh
+  聊天逻辑、接口、数据结构
+
+不许做：部署、ssh、打 apk、改线上服务器。你只交文本改动，由我来合入与上线。
+
+======================================================================
+三、现状事实（已核对，不用再猜）
+======================================================================
+1) index.html:6        <meta name="theme-color" content="#070a12">   —— 写死，不随预设变
+2) index.html:13       <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+3) style.css:3         --bg:#070a12; --panel:rgba(18,24,38,.72); --panel2:rgba(24,32,50,.9);
+4) style.css:15        .aurora{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;
+                       background:radial-gradient(120% 90% at 50% -10%,#101a33 0%,#070a12 55%)}
+5) style.css:16-19     三个光斑 .aurora i：blur(60px)、opacity .42、drift 18s 无限交替；
+                       分别是 #2d5bff / #7b3dff / #00d7a3 的 radial-gradient，尺寸 40–52vmax
+6) style.css:57        .list{... background:rgba(10,14,24,.66); backdrop-filter:blur(16px)}
+7) style.css:83        .chat{... background:radial-gradient(90% 60% at 80% 0%,rgba(60,80,160,.14),transparent 70%)}
+8) style.css:110       .b{... background:var(--panel2) ...}   —— 气泡 90% 不透明
+9) style.css:208-215   五个预设的全部实现，就这 8 行：
+
+    body[data-bg="nebula"] .aurora{filter:hue-rotate(-18deg) saturate(1.15)}
+    body[data-bg="ink"]{--bg:#06100d}
+    body[data-bg="ink"] .aurora{background:radial-gradient(120% 90% at 50% -10%,#0c2a24 0%,#06100d 58%);filter:hue-rotate(96deg) saturate(.9)}
+    body[data-bg="eclipse"]{--bg:#0b0a14}
+    body[data-bg="eclipse"] .aurora{background:radial-gradient(120% 90% at 50% -10%,#200f36 0%,#0b0a14 58%);filter:hue-rotate(-52deg) saturate(1.2)}
+    body[data-bg="sand"]{--bg:#100e0a}
+    body[data-bg="sand"] .aurora{background:radial-gradient(120% 90% at 50% -10%,#2e2414 0%,#100e0a 58%);filter:hue-rotate(158deg) saturate(.85)}
+
+10) app.js:510-517   预设与点击：
+
+    var bgs=[["","极夜"],["nebula","星云"],["ink","墨绿"],["eclipse","日蚀"],["sand","暖砂"]];
+    var bgRow=el("div","chips2");
+    bgs.forEach(function(p){
+      var on=getLS("aistar.bg","")===p[0];
+      var b=el("button","chip2"+(on?" on":""),p[1]);b.type="button";
+      b.addEventListener("click",function(){setLS("aistar.bg",p[0]);applyBg();openSheet(ai.id);});
+      bgRow.appendChild(b);
+    });
+
+11) app.js:922-924   应用背景（全局只有一个入口）：
+
+    function applyBg(){var b=getLS("aistar.bg","");if(b)document.body.setAttribute("data-bg",b);
+                      else document.body.removeAttribute("data-bg");}
+    applyBg();
+
+12) 默认预设「极夜」= 空字符串 = 没有 data-bg，走的是 style.css:3 与 :15 的原始值。
+
+======================================================================
+四、为什么现在观感弱（六条根因，每条带证据）
+======================================================================
+R1 星云几乎等于没做。它的全部实现是 style.css:209 一条 filter:hue-rotate(-18deg) saturate(1.15)，
+   作用对象是已经 blur(60px)、opacity .42 的三个光斑；--bg 没变、渐变没变。结果与极夜差异接近 0。
+
+R2 --bg 基本看不见。.aurora（style.css:15）用不透明 radial-gradient 铺满整个视口、z-index:0，
+   把 body 的底色完全盖住。所以 ink/eclipse/sand 三个虽然改了 --bg，肉眼看到的其实只是后面那条渐变赋值的色相。
+
+R3 内容面板几乎不透明。.list 66% 遮罩 + 16px backdrop blur，气泡 90% 不透明，登录卡片 .card 用 --panel(.72)，
+   背景只在缝隙里透出一点点 —— 这决定了「换背景」在信息密集的页面上天生不显眼，必须靠大面积区域（聊天区留白、列表空白）去承载。
+
+R4 完全没有过渡。body 与 .aurora 都没有 transition，点一下是硬切；加上色相差本身只有几十度，
+   硬切之后非常容易被看成「没反应」。
+
+R5 切换的动作在抢戏。app.js:515 点击 chip 后调用 openSheet(ai.id)，把整张设置面板重建 →
+   滚动位置跳回顶部、面板闪一下。用户看到的是「面板抖了一下」，而不是「背景变了」。这一条比配色问题更伤观感。
+
+R6 五个预设是同一个构图。同一套 3 个光斑、同一条左上→下的渐变，只换色相；
+   即使调色到位，也很难让人承认这是「五种外观」，而不是「同一张图的五个滤镜」。
+
+======================================================================
+五、目标（可验收的观感判据，全部可测）
+======================================================================
+G1 两两可分：1080×2340、同一屏（建议列表页 + 聊天区都留白的那一屏）截图，
+   任意两个预设并排，非专业用户能一眼说出不同；至少 3 个预设的主色相差 ≥ 60 度
+   （建议方向：极夜=冷蓝黑 / 星云=紫 / 墨绿=青绿 / 日蚀=紫黑近黑 / 暖砂=棕橙）。
+G2 切换有质感：250–400ms 完成平滑过渡，无闪白、无色块跳跃、无「先黑一下再出来」。
+G3 切换不打断：点 chip 后面板不重建、滚动位置不动、chip 高亮即时更新。
+G4 可读性不降：任意预设下，气泡正文、次要文字、分隔线的对比度不低于现状基线。
+G5 状态栏跟随：浏览器下 meta[name=theme-color] 随预设变化（安卓壳里状态栏颜色由 MainActivity 写死，不归这次管）。
+G6 性能不掉：过渡期间无 >50ms 长任务；空闲时无持续 rAF；模拟器 4× CPU 降速下滚动仍 ≥45fps。
+G7 减弱动效：prefers-reduced-motion:reduce 下无动画，直接到位。
+
+======================================================================
+六、七件具体工作（可按顺序做，也可只做 J1/J2/J6）
+======================================================================
+J1 变量化色板。为每个预设定义一组变量，而不是复用同一个渐变去 hue-rotate。建议变量：
+   --bg（页面底色）、--aurora-top / --aurora-bottom（顶层渐变两端）、--blob-a / --blob-b / --blob-c（三个光斑色）、
+   --veil（一层压暗遮罩的透明度）、--surface（.list 那层遮罩色）。
+   实现方式：把 style.css:208-215 那段整体换成 body[data-bg="x"]{ --bg:…; --aurora-top:…; … }，
+   并把 style.css:15/17/18/19/57 里写死的颜色改成 var(…, 原值) —— 用带默认值的 var，
+   保证「没有 data-bg」时视觉与现在完全一致，方便回滚对比。
+
+J2 让底色真的可见。现在 .aurora 的不透明渐变把 --bg 盖死了。两条路选一条：
+   ① .aurora 的 background 改为 var(--aurora-top)/var(--aurora-bottom)，让渐变本身承载预设；
+   ② 保留渐变但把它做成半透明（例如在末尾加 alpha），让 body 的 --bg 透出来。
+   建议 ①，因为它同时解决 R6（构图可以按预设换，而不只是换色）。
+
+J3 加过渡。切 data-bg 时不要硬切。兼容优先的做法：
+   给 .aurora 加 transition:opacity .32s ease；切换时先把当前 .aurora 复制一层作为「旧画面」（cloneNode，position:fixed，
+   z-index 与 .aurora 相同、pointer-events:none），改完 data-bg 后让旧层 opacity 1→0、320ms 后移除。
+   不要依赖 @property 注册变量做插值（安卓 WebView 与旧版 Chrome 不一定支持）。
+
+J4 就地更新 chip。把 app.js:515 里的 openSheet(ai.id) 去掉，改为只更新按钮高亮；
+   做法：给 bgRow 的按钮加一个 refreshBgChips() 函数，点完只切 .on class，不重建 DOM。
+   注意设置面板是长表单，任何重建都会让滚动位置归零 —— 这是 R5 的根因。
+
+J5 预设卡。把 chip 从纯文字改成带缩略色的小卡：44×44 圆角 12px，里面两个色点或一条渐变，下面或右边写名字；选中描边 1.5px 高亮。
+   好处是「点之前就能预览色」，这本身就能把「看不出区别」的观感问题减半。
+   尺寸别超过现有 chip 行高太多，这一行在设置面板中部，不要把整个面板撑长。
+
+J6 theme-color 跟随。在 applyBg() 末尾同步：
+   document.querySelector('meta[name=theme-color]').setAttribute('content', 当前预设的底色)；
+   顺带给 .aurora 设 background-color 兜底，避免 iOS Safari 顶部安全区露出白。
+
+J7（可选，第二阶段）本地图片背景。用户手写的大纲要求「所有界面可改独立或通用背景，由用户自己设置」。
+   做法：file input → canvas 压到最长边 ≤1600px、质量 .82 → 存 IndexedDB（键 aistar.bgImg）→
+   铺在 .aurora 之下、加一层 veil（rgba(0,0,0,.55) 起）保证文字对比度；给「恢复默认」按钮。
+   不许把原图上传服务器，不许超过 2MB，不许用 <video>。这一步做不完不影响 J1–J6 的验收。
+
+======================================================================
+七、技术约束（违反任何一条都算不合格）
+======================================================================
+C1 零依赖、零构建：纯 CSS + 原生 JS；保持 app.js 现有 ES5 写法（var / function），
+   不引入 ES module、不引入打包、不引入任何 CDN 资源、不引入字体文件。
+C2 兼容目标：安卓 WebView（Chrome 120+）与桌面 Chrome/Edge。
+   允许用的：CSS 变量、transition、transform、opacity、backdrop-filter（现状已在用）、radial-gradient。
+   不要当关键路径用的：@property、:has()、color-mix()（可作增强，但必须有降级）。
+C3 性能：现状已有 3 个 blur(60px) 的大图层在 18s 漂移。不要再增加 blur 图层或大面积滤镜动画；
+   不要引入常驻 requestAnimationFrame 循环；过渡只允许改 opacity/transform/背景色。
+C4 不许动：style.css:1 的 [hidden]{display:none!important}、--vvh 变量、#app.chatting 分栏、
+   app.js:289-307 的 sheetClosing 逻辑、splash 入场动画、触屏光效、长按菜单。
+C5 不许改布局尺寸、字号令牌、气泡圆角体系、字体栈。这是外观配色任务，不是重排版任务。
+C6 每个新动画都要在 @media (prefers-reduced-motion:reduce) 里有对应降级（style.css:203-206 已有先例）。
+
+======================================================================
+八、怎么自测（照做即可）
+======================================================================
+1. 起本地服务：cd "C:/Users/LBH/Documents/deepseek AI/AI星球/03-服务端"
+   然后 PORT=8811 INVITE_CODES=lan-2026 node server.mjs
+2. 浏览器开 http://127.0.0.1:8811
+   邀请码 lan-2026、手机号 13800000001、验证码任意 6 位。
+3. 点右上齿轮 → 外观 → 依次点五个 chip，每次截图；再刷新一次确认选择被记住（localStorage 键 aistar.bg）。
+4. 逐条核对：面板没被重建（滚动位置不动）、无闪白、console 无报错、正文仍清晰。
+5. 性能：DevTools → Performance 录 3 秒切换过程，看 Main 上最长任务；可开 4× CPU 降速再录一次。
+6. 兼容自检：DevTools 里手动把 body 的 data-bg 依次设成五个值，确认纯 CSS 部分各自成立（不依赖 JS）。
+
+======================================================================
+九、交付物（按这个格式给我，我直接合入）
+======================================================================
+D1 style.css 改动后的完整「背景预设」段落（可直接粘贴），标明替换哪几行、以及 :15/:57 两处被改成的完整行。
+D2 app.js 改动片段：applyBg 新版、chip 渲染与点击新版、新增的 refreshBgChips；标明替换哪几行。
+D3 300 字以内说明：每一条改法分别解决了 R1–R6 中的哪一条，哪些没解决、为什么。
+D4 五张截图（1080×2340，同一屏、同一滚动位置，就是五个预设）。
+D5 一句话回滚办法（我要能在 30 秒内退回现在的样子）。
+
+======================================================================
+十、背景：为什么值得做这块
+======================================================================
+这个产品的定位是「你的 AI 有自己的位置」，视觉是它唯一的气质证据 —— 功能上别人抄得动，气质抄不动。
+项目主理人的原话（2026-11-22）：「我不要省，我要有人能被吸引，只要做得好，你做多长时间都可以。」
+第三方验收（另一个 AI 的独立复核）把这件事列为「额外发现 2：背景预设视觉反馈偏弱」；
+我方复看截图确认：星云与极夜几乎无法区分，五个预设实际上只有三档能看出差别。
+这块是纯前端、零合规、零成本、可秒回滚，是当前性价比最高的一项观感改进 —— 所以单独抽出来先做。
+
+======================================================================
+十一、如果你只能做一件事
+======================================================================
+先做 J1 + J2 + J6：让五个预设真的不同。这三条改完，观感提升约八成，且风险最低（只碰颜色变量与一条渐变）。
+J3/J4 是质感（过渡与不打断），J5 是加分（预设卡），J7 是第二阶段（自定义图片）。
+不要把顺序反过来：配色没分开之前，加再多过渡也只是让「没变化」变得更顺滑。

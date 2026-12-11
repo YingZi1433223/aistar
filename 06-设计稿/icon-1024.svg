@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="bg" cx=".5" cy=".42" r=".8">
+      <stop offset="0" stop-color="#131d31"/>
+      <stop offset=".62" stop-color="#0a101d"/>
+      <stop offset="1" stop-color="#070a12"/>
+    </radialGradient>
+    <linearGradient id="pg" x1=".05" y1="0" x2=".95" y2="1">
+      <stop offset="0" stop-color="#8fbaff"/>
+      <stop offset=".52" stop-color="#5b8cff"/>
+      <stop offset="1" stop-color="#9a6bff"/>
+    </linearGradient>
+    <radialGradient id="gl" cx=".34" cy=".26" r=".8">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".48"/>
+      <stop offset=".52" stop-color="#ffffff" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="halo" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#6ea8ff" stop-opacity=".40"/>
+      <stop offset=".55" stop-color="#6ea8ff" stop-opacity=".11"/>
+      <stop offset="1" stop-color="#6ea8ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="aiFill" gradientUnits="userSpaceOnUse" x1="0" y1="418.3" x2="0" y2="597.7">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".7" stop-color="#f6f9ff"/>
+      <stop offset="1" stop-color="#e4eeff"/>
+    </linearGradient>
+    <filter id="soft" x="-45%" y="-45%" width="190%" height="190%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+    <filter id="aiShadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="8" stdDeviation="18" flood-color="#12224a" flood-opacity=".42"/>
+    </filter>
+    <clipPath id="botHalf"><rect x="0" y="512" width="1024" height="512"/></clipPath>
+    <clipPath id="disc"><circle cx="512" cy="512" r="232"/></clipPath>
+    <clipPath id="aShape"><path d="M397.6 597.7 L449.3 418.3 L493 418.3 L544.8 597.7 Z"/></clipPath>
+  </defs>
+
+  <rect width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <circle cx="512" cy="512" r="474" fill="url(#halo)"/>
+
+  <!-- 完整光环，压在行星下面 -->
+  <g transform="rotate(-16 512 512)">
+    <ellipse cx="512" cy="512" rx="426" ry="150" fill="none" stroke="#8fbaff" stroke-opacity=".38" stroke-width="10"/>
+    <ellipse cx="512" cy="512" rx="426" ry="150" fill="none" stroke="#bfe0ff" stroke-opacity=".9" stroke-width="20"/>
+  </g>
+
+  <!-- 行星本体 -->
+  <circle cx="512" cy="512" r="234" fill="#5b8cff" opacity=".34" filter="url(#soft)"/>
+  <circle cx="512" cy="512" r="232" fill="url(#pg)"/>
+  <circle cx="512" cy="512" r="232" fill="url(#gl)"/>
+
+  <!-- AI 字标：几何无衬线，压在行星之上。A 由外形挖孔 + 横杠构成，I 为同宽竖条 -->
+  <g filter="url(#aiShadow)" fill="url(#aiFill)">
+    <path d="M397.6 597.7 L449.3 418.3 L493 418.3 L544.8 597.7 Z M471.2 459.7 L440.1 597.7 L502.2 597.7 Z" fill-rule="evenodd"/>
+    <g clip-path="url(#aShape)">
+      <rect x="383.8" y="498.8" width="174.8" height="32.2"/>
+    </g>
+    <rect x="582.7" y="418.3" width="43.7" height="179.4" rx="2.3"/>
+  </g>
+
+  <!-- 只有穿过行星下半部的这段光环压在行星上面，接缝落在圆盘内，看不到断口 -->
+  <g clip-path="url(#botHalf)">
+    <g clip-path="url(#disc)">
+      <g transform="rotate(-16 512 512)">
+        <ellipse cx="512" cy="512" rx="426" ry="150" fill="none" stroke="#bfe0ff" stroke-opacity=".95" stroke-width="20"/>
+      </g>
+    </g>
+  </g>
+</svg>

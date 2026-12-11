@@ -1,0 +1,7 @@
+{
+ "name": "lan-demo",
+ "type": "module",
+ "scripts": {
+  "start": "node server.mjs"
+ }
+}
