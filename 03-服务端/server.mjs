@@ -2108,7 +2108,13 @@ const srv = createServer(async (req, res) => {
     }
 
     const rel = p === '/' ? 'index.html' : p.slice(1);
-    const file = join(PUB, normalize(rel).replace(/^(\.\.[\/\\])+/, ''));
+    let file = join(PUB, normalize(rel).replace(/^(\.\.[\/\\])+/, ''));
+    try {
+      if (statSync(file).isDirectory()) {
+        if (!p.endsWith('/')) { res.writeHead(301, { location: p + '/' }); return res.end(); }
+        file = join(file, 'index.html');
+      }
+    } catch {}
     const buf = await readFile(file);
     res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
     res.end(buf);

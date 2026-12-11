@@ -1,0 +1,180 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   AI 星球 · 5-Preset Atmospheric Theme System (60-30-10 Restraint)
+   Preserves aistar's 4 iconic dark themes (极夜/墨绿/日蚀/暖砂) + 晨雾 Daylight
+   ========================================================================== */
+
+:root,
+[data-theme="polar"] {
+  --bg: #080c14;
+  --surface-rail: #0b101b;
+  --surface-list: #0e1422;
+  --surface-chat: #080c14;
+  --surface-elevated: #141c2e;
+  --surface-bubble-self: #1b2d4d;
+  --surface-bubble-other: #121929;
+  --surface-bubble-ai: #101d28;
+  --border-hairline: rgba(226, 232, 240, 0.08);
+  --border-strong: rgba(226, 232, 240, 0.16);
+  --text-primary: #eef2f9;
+  --text-secondary: #9aa7bd;
+  --text-muted: #68758d;
+  --accent: #5b8cff;
+  --accent-hover: #4a7cf2;
+  --accent-soft: rgba(91, 140, 255, 0.14);
+  --ai-accent: #34d399;
+  --ai-soft: rgba(52, 211, 153, 0.12);
+  --ambient-glow: radial-gradient(75% 45% at 50% -10%, rgba(77, 128, 255, 0.11), transparent 72%);
+}
+
+[data-theme="pine"] {
+  --bg: #05110e;
+  --surface-rail: #071612;
+  --surface-list: #0a1c17;
+  --surface-chat: #05110e;
+  --surface-elevated: #102821;
+  --surface-bubble-self: #12382e;
+  --surface-bubble-other: #0d211b;
+  --surface-bubble-ai: #0e2620;
+  --border-hairline: rgba(209, 250, 229, 0.085);
+  --border-strong: rgba(209, 250, 229, 0.16);
+  --text-primary: #ebf5f1;
+  --text-secondary: #92b0a5;
+  --text-muted: #5d7c71;
+  --accent: #34d399;
+  --accent-hover: #22c088;
+  --accent-soft: rgba(52, 211, 153, 0.14);
+  --ai-accent: #6ee7b7;
+  --ai-soft: rgba(110, 231, 183, 0.12);
+  --ambient-glow: radial-gradient(70% 45% at 22% -8%, rgba(34, 197, 148, 0.12), transparent 70%);
+}
+
+[data-theme="eclipse"] {
+  --bg: #08070d;
+  --surface-rail: #0c0b13;
+  --surface-list: #100f19;
+  --surface-chat: #08070d;
+  --surface-elevated: #181624;
+  --surface-bubble-self: #2a2238;
+  --surface-bubble-other: #14131f;
+  --surface-bubble-ai: #1a1826;
+  --border-hairline: rgba(244, 240, 255, 0.08);
+  --border-strong: rgba(244, 240, 255, 0.15);
+  --text-primary: #f2f0f7;
+  --text-secondary: #a19bb3;
+  --text-muted: #6e6880;
+  --accent: #d4a76a;
+  --accent-hover: #c59657;
+  --accent-soft: rgba(212, 167, 106, 0.14);
+  --ai-accent: #c4b5fd;
+  --ai-soft: rgba(196, 181, 253, 0.12);
+  --ambient-glow: radial-gradient(65% 42% at 50% -10%, rgba(212, 167, 106, 0.09), transparent 70%);
+}
+
+[data-theme="sand"] {
+  --bg: #130e0a;
+  --surface-rail: #18120d;
+  --surface-list: #1e1711;
+  --surface-chat: #130e0a;
+  --surface-elevated: #281f17;
+  --surface-bubble-self: #3a2a1d;
+  --surface-bubble-other: #221a14;
+  --surface-bubble-ai: #271e16;
+  --border-hairline: rgba(254, 243, 199, 0.085);
+  --border-strong: rgba(254, 243, 199, 0.16);
+  --text-primary: #f7f1ea;
+  --text-secondary: #b5a392;
+  --text-muted: #7f6f60;
+  --accent: #e08e52;
+  --accent-hover: #cf7d41;
+  --accent-soft: rgba(224, 142, 82, 0.15);
+  --ai-accent: #f2be85;
+  --ai-soft: rgba(242, 190, 133, 0.12);
+  --ambient-glow: radial-gradient(70% 45% at 78% -10%, rgba(224, 142, 82, 0.12), transparent 70%);
+}
+
+[data-theme="daylight"] {
+  --bg: #f6f7f9;
+  --surface-rail: #eef0f4;
+  --surface-list: #ffffff;
+  --surface-chat: #f6f7f9;
+  --surface-elevated: #ffffff;
+  --surface-bubble-self: #1e3a6e;
+  --surface-bubble-other: #ffffff;
+  --surface-bubble-ai: #f0f6f4;
+  --border-hairline: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.16);
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.1);
+  --ai-accent: #0f766e;
+  --ai-soft: rgba(15, 118, 110, 0.09);
+  --ambient-glow: radial-gradient(75% 40% at 50% -12%, rgba(37, 99, 235, 0.05), transparent 70%);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    background-color: var(--bg);
+    color: var(--text-primary);
+    font-family: "DM Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: "Plus Jakarta Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    text-wrap: balance;
+  }
+
+  .font-mono-num {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.theme-transition {
+  transition: background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

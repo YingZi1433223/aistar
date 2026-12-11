@@ -1526,3 +1526,57 @@ admin pwd：无 key 403 / 错 key 403 / 无此人 404 / 正常 200 → 旧密码
 ### 33.5 连带要改的文档
 - "演示账号 13800000001 / 000001" 的说法在 5 个文件里出现过，全部改成「自己注册」：根 `README.md`、`00-读我先.md`、`03-服务端/README.md`、`01-文档/接手文档.md`、`01-文档/项目大纲-含提示词空位.md`。
 - `03-服务端/files/` 里旧的用户上传件（头像、图片）没删，消息删掉后成了孤儿，占一点点磁盘，不影响功能。
+
+## 三十四、2026-12-11 把 AI Studio 那个新前端挂到 /app/（已上线）
+
+### 34.1 起因与路线
+- 用户连续两轮说「我要的是我发的呀」——他要的是 Google AI Studio 里那个项目（`https://ai.studio/apps/56a80b07-b7a7-4915-9246-0cbd6e8db149`），不是我们原来那套 `public/`。
+- AI Studio 抽屉里只有 Chat / Share / Publish / Versions / GitHub / Integrations / Secrets，**没有 Download ZIP**；GitHub 页要 OAuth 登录，Publish 页只是生成公开链接。
+- 改走「接管浏览器 + 直接抓源码」：那个公开预览是 **Vite dev server**，`fetch('/src/App.tsx?raw')` 就能拿到 `export default "…原文…"`，`new Function('return ' + 字面量)()` 解出原文。
+- 落地目录 **`09-新前端/`**（新建，不进 `03-服务端/public/`，避免和老前端混在一起）。
+
+### 34.2 源码落点
+- 根：`index.html`、`package.json`、`vite.config.ts`、`tsconfig.json`、`server.ts`（8,444 字节，Express + @google/genai，需要 `GEMINI_API_KEY`，本次没用）。
+- 入口：`src/main.tsx`、`src/App.tsx`(3.2K)、`src/index.css`(5.2K，`@import "tailwindcss"`)。
+- 数据与服务：`src/types/aistar.ts`(4,482)、`src/store/useAistarStore.ts`(14,251)、`src/data/seed.ts`(14,380)、`src/services/api.ts`(5,714，只调 `/api/chat`、`/api/memory/extract`)。
+- 组件：`chat/ChatWorkspace` 80,916、`memory/MemoryVaultView` 26,369、`compliance/ComplianceView` 22,216、`contacts/ContactsView` 20,866、`architecture/ArchitectureBlueprintView` 13,772、`desktop/DesktopLauncherModal` 15,337、`layout/NavRail` 14,744、`desktop/CommandPalette` 11,481、`utils/launcherGenerator` 11,086、`contacts/MomentsFeed` 10,996、`common/Avatar` 1,408。
+- 图片：`public/assets/images/` 4 张 AI 生成的「星球」头像（761,508 / 549,155 / 670,318 / 841,613 字节，1024×1024）。
+- 形态：纯前端 SPA，5 个视图（消息 / 名片 / 记忆 / 合规 / 架构）+ ⌘K 命令面板 + 桌面启动器弹窗；数据来自 `seed.ts` 假数据 + localStorage 持久化，**没有登录、没有 websocket**。
+
+### 34.3 构建必须改的三处
+1. `package.json` 删 `"esbuild": "^0.25.0"`——与 vite 8 的 peer `esbuild ^0.27||^0.28` 冲突，装不上（ERESOLVE）。
+2. `index.html` 删 `<script type="module" src="/@vite/client"></script>`（否则 vite client 被打进产物，运行时 `ReferenceError: __HMR_CONFIG_NAME__ is not defined`）、删 `<script src="/_aistudio-iframe.js?v=…">`、加 `<script>window.__DEFINES__=window.__DEFINES__||{};</script>`（该全局由 AI Studio 运行时注入，离开它就 `ReferenceError: __DEFINES__ is not defined`）。
+3. `src/data/seed.ts` 里 4 处 `/src/assets/images/` → `assets/images/`，图片放 `public/assets/images/`；构建命令 `npx vite build --base=./`。
+- 产物：`dist/index.html` 1,533 / `index-88mOaItZ.css` 40,904 / `index-Amoe3z-x.js` 403,711 / 4 张图。
+
+### 34.4 服务端要支持目录
+原来 `/app/` 会把目录当文件 readFile → 抛错。改成：
+```
+const rel = p === '/' ? 'index.html' : p.slice(1);
+let file = join(PUB, normalize(rel).replace(/^(\.\.[\/\\])+/, ''));
+try {
+  if (statSync(file).isDirectory()) {
+    if (!p.endsWith('/')) { res.writeHead(301, { location: p + '/' }); return res.end(); }
+    file = join(file, 'index.html');
+  }
+} catch {}
+const buf = await readFile(file);
+```
+- 无斜杠的 `/app` 必须 301 到 `/app/`，否则相对路径 `assets/…` 会解析到站根、全部 404。
+
+### 34.5 上线与验收
+- `cp -r 09-新前端/dist 03-服务端/public/app` → `tar czf _deploy.tgz server.mjs public/app`（2,934,312 字节）→ scp → `cd /opt/lan && tar xzf && sudo systemctl restart lan`（改了 server.mjs，**必须 restart**）。
+- 线上：`systemctl is-active lan`=active；`/app/` 200 1,533；`/app` 301；`/app/assets/index-Amoe3z-x.js` 200 403,711；`/app/assets/images/avatar_ai_feng…jpg` 200 549,155；`/style.css` 200 66,206；`/` 200 12,996（老站没受影响）。
+- 桌面 1280×800：页面完整渲染（左导航、会话列表、右侧隐私配额面板、底部输入栏），10 张头像 `naturalWidth=1024` 全部加载，控制台只剩两条无害 404（`/_aistudio-iframe.js`、`/favicon.ico`）。
+- 手机 420×900：只剩列表 + 底部五个 tab，是设计本身的响应式行为。
+- 截图：`08-截图/0.7-界面/24-新前端-桌面.png`、`25-新前端-手机.png`。
+
+### 34.6 四个坑
+1. **Chrome 136+ 的 App-Bound Encryption**：把 `Local State` + `Default/Network/Cookies` 复制到别的目录解不开；默认配置目录下 `--remote-debugging-port` 也被忽略（`DevToolsActivePort` 不生成）。要接管只能在**独立 `--user-data-dir` 里重新登录**，这也是为什么要用户本人点一次 Google 登录。
+2. **`?raw` 路径必须带扩展名**：`/src/components/chat/ChatWorkspace?raw`（无扩展）被 Vite 当模块转成 CJS 互操作产物（`__vite__cjsImport0_react`、`export {};`），加 `.tsx?raw` 才是原 TSX。
+3. **AI Studio 运行时依赖要摘干净**：`__DEFINES__`、`/@vite/client`、`/_aistudio-iframe.js` 三个都只在它的沙箱里有。
+4. **headless 抓线上 4 秒不够**：`htmlLen 31` 是假空白，等 9 秒才拿到 55,586 字节的 DOM；另外必须 `--ignore-certificate-errors`（自签证书）。
+
+### 34.7 现在的状态
+- `/app/` 只是**静态预览**：假数据、没有登录、没有 `/ws`，与我们真实的用户/AI/会话/记忆完全没打通；它的 `/api/chat` 也指向它自带的 `server.ts`（要 GEMINI_API_KEY），我们没启。
+- 老前端 `/`（`03-服务端/public/index.html` + `app.js` + `style.css`）**原样保留**，随时可回滚：删掉 `/opt/lan/public/app` 并把 `server.mjs` 的静态分支还原即可。
