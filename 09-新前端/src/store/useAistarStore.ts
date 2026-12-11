@@ -1,5 +1,7 @@
-import React, { createContext, useContext, useEffect, useReducer } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { INITIAL_STATE, THEME_PRESETS } from '../data/seed';
+import { api, clearAuth, connectWs, getToken, isReal } from '../services/real';
+import { mapMessage, mapServerState, type SrvState } from '../services/mapState';
 import {
   AIStatus,
   AppState,
@@ -53,7 +55,9 @@ type Action =
         content: string;
       };
     }
-  | { type: 'RESET_DEMO' };
+  | { type: 'RESET_DEMO' }
+  | { type: 'HYDRATE'; patch: Partial<AppState> }
+  | { type: 'UPSERT_MESSAGE'; conversationId: string; message: Message };
 
 function loadState(): AppState {
   try {
@@ -415,6 +419,38 @@ function reducer(state: AppState, action: Action): AppState {
         ),
       };
 
+    case 'HYDRATE':
+      // 真后端整份替换；只保留本地视图状态（主题、当前分区）。
+      return { ...action.patch, theme: state.theme, activeNav: state.activeNav } as AppState;
+
+    case 'UPSERT_MESSAGE': {
+      const list = state.messages[action.conversationId] || [];
+      const msg = action.message;
+      const hit = list.findIndex((m) => m.id === msg.id);
+      let next: Message[];
+      if (hit >= 0) {
+        next = list.map((m) => (m.id === msg.id ? { ...m, ...msg } : m));
+      } else {
+        const echo = list.findIndex(
+          (m) => m.senderType === 'human' && m.content === msg.content && m.id.startsWith('msg-')
+        );
+        if (echo >= 0) {
+          next = list.map((m, i) => (i === echo ? msg : m));
+        } else {
+          next = [...list, msg];
+        }
+      }
+      return {
+        ...state,
+        messages: { ...state.messages, [action.conversationId]: next },
+        conversations: state.conversations.map((c) =>
+          c.id === action.conversationId
+            ? { ...c, lastActiveAt: msg.createdAt, subtitle: msg.senderName + ': ' + msg.content.slice(0, 60) }
+            : c
+        ),
+      };
+    }
+
     case 'RESET_DEMO':
       try {
         localStorage.removeItem(STORAGE_KEY);
@@ -428,7 +464,15 @@ function reducer(state: AppState, action: Action): AppState {
   }
 }
 
-interface StoreContextValue {
+export interface AuthApi {
+  ready: boolean;
+  meId: string;
+  meName: string;
+  refresh: () => Promise<void>;
+  logout: () => void;
+}
+
+interface StoreContextValue extends AuthApi {
   state: AppState;
   dispatch: React.Dispatch<Action>;
   setPrivacyLevel: (id: string, privacy: PrivacyLevel) => void;
@@ -436,8 +480,189 @@ interface StoreContextValue {
 
 const StoreContext = createContext<StoreContextValue | null>(null);
 
-export function AistarProvider({ children }: { children: React.ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, undefined, loadState);
+function messageFor(srv: SrvState, convId: string, raw: any): Message {
+  return mapMessage(srv, convId, raw);
+}
+
+export function AistarProvider({
+  children,
+  onLogout,
+}: {
+  children: React.ReactNode;
+  onLogout?: () => void;
+}) {
+  const [state, dispatchRaw] = useReducer(reducer, undefined, loadState);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const srvRef = useRef<SrvState | null>(null);
+  const [ready, setReady] = useState(!isReal());
+  const [meId, setMeId] = useState('');
+  const [meName, setMeName] = useState(() => {
+    try {
+      return localStorage.getItem('aistar_name') || '';
+    } catch {
+      return '';
+    }
+  });
+
+  const applyServer = useCallback((srv: SrvState) => {
+    srvRef.current = srv;
+    setMeId(srv.me ? srv.me.id : '');
+    setMeName((srv.me && srv.me.name) || '');
+    dispatchRaw({ type: 'HYDRATE', patch: mapServerState(srv) });
+  }, []);
+
+  const refresh = useCallback(async () => {
+    if (!getToken()) {
+      setReady(true);
+      return;
+    }
+    try {
+      const srv = (await api('/api/state')) as SrvState;
+      applyServer(srv);
+    } catch (e) {
+      if (e instanceof Error && /auth|登录|401/.test(e.message)) {
+        clearAuth();
+        onLogout?.();
+        return;
+      }
+      console.warn('[aistar] 拉取状态失败', e);
+    } finally {
+      setReady(true);
+    }
+  }, [applyServer, onLogout]);
+
+  useEffect(() => {
+    if (!isReal()) {
+      setReady(true);
+      return;
+    }
+    void refresh();
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!meId) return;
+    const stop = connectWs(meId, (ev) => {
+      if (ev.type === 'msg') {
+        const convId = String(ev.convId || '');
+        const srv = srvRef.current;
+        if (!srv) return;
+        const raw = (ev as any).msg;
+        const replies = ((ev as any).replies || []) as any[];
+        if (raw) dispatchRaw({ type: 'UPSERT_MESSAGE', conversationId: convId, message: messageFor(srv, convId, raw) });
+        for (const r of replies) {
+          if (!raw || r.id !== raw.id) {
+            dispatchRaw({ type: 'UPSERT_MESSAGE', conversationId: convId, message: messageFor(srv, convId, r) });
+          }
+        }
+        if (!stateRef.current.conversations.some((c) => c.id === convId)) void refresh();
+      } else if (ev.type === 'memory' || ev.type === 'proactive' || ev.type === 'remind') {
+        void refresh();
+      }
+    });
+    return stop;
+  }, [meId, refresh]);
+
+  const logout = useCallback(() => {
+    clearAuth();
+    onLogout?.();
+  }, [onLogout]);
+
+  // 所有 dispatch 都从这里过：先落本地，再按动作类型补一次服务端调用。
+  const dispatch = useCallback(
+    (action: Action) => {
+      dispatchRaw(action);
+      if (!isReal()) return;
+      const cur = stateRef.current;
+      const warn = (e: unknown) => console.warn('[aistar] 同步失败', action.type, e);
+      const run = async () => {
+        switch (action.type) {
+          case 'ADD_MESSAGE': {
+            const msg = action.message;
+            if (msg.senderType !== 'human' || msg.id.startsWith('sys-')) return;
+            await api('/api/send', { convId: action.conversationId, text: msg.content });
+            return;
+          }
+          case 'TOGGLE_PIN': {
+            const c = cur.conversations.find((x) => x.id === action.conversationId);
+            await api('/api/conv/pref', { convId: action.conversationId, pin: !(c && c.pinned) });
+            return;
+          }
+          case 'TOGGLE_MUTE': {
+            const c = cur.conversations.find((x) => x.id === action.conversationId);
+            await api('/api/conv/pref', { convId: action.conversationId, mute: !(c && c.muted) });
+            return;
+          }
+          case 'EDIT_MESSAGE':
+            await api('/api/msg/edit', { convId: action.conversationId, msgId: action.messageId, text: action.content });
+            return;
+          case 'RECALL_MESSAGE':
+            await api('/api/msg/recall', { convId: action.conversationId, msgId: action.messageId });
+            return;
+          case 'TOGGLE_FAVORITE': {
+            const hit = (cur.messages[action.conversationId] || []).find((m) => m.id === action.messageId);
+            const on = hit && hit.favorited;
+            await api(on ? '/api/fav/delete' : '/api/fav', { convId: action.conversationId, msgId: action.messageId });
+            return;
+          }
+          case 'ADD_MEMORIES': {
+            for (const item of action.items) {
+              await api('/api/memory', {
+                aiId: item.companionId,
+                key: item.category,
+                value: item.content,
+                scope: item.privacy,
+              });
+            }
+            return;
+          }
+          case 'UPDATE_MEMORY': {
+            const hit = cur.memories.find((m) => m.id === action.id);
+            if (!hit) return;
+            await api('/api/memory', {
+              aiId: hit.companionId,
+              id: hit.id,
+              key: action.patch.category || hit.category,
+              value: action.patch.content || hit.content,
+              scope: action.patch.privacy || hit.privacy,
+            });
+            return;
+          }
+          case 'DELETE_MEMORY': {
+            const hit = cur.memories.find((m) => m.id === action.id);
+            if (!hit) return;
+            await api('/api/memory/delete', { aiId: hit.companionId, id: hit.id });
+            return;
+          }
+          case 'ADD_REMINDER':
+            await api('/api/remind', {
+              text: action.text,
+              at: Date.now() + 10 * 60 * 1000,
+              aiId: action.companionId,
+            });
+            return;
+          case 'TOGGLE_REMINDER':
+          case 'DELETE_REMINDER':
+            await api('/api/remind/delete', { id: action.id });
+            return;
+          case 'ADD_MOMENT':
+            await api('/api/moment', { text: action.content });
+            await refresh();
+            return;
+          case 'TOGGLE_MOMENT_LIKE':
+            await api('/api/moment/like', { id: action.id });
+            return;
+          case 'ADD_MOMENT_COMMENT':
+            await api('/api/moment/comment', { id: action.momentId, text: action.comment.content });
+            return;
+          default:
+            return;
+        }
+      };
+      run().catch(warn);
+    },
+    [refresh]
+  );
 
   useEffect(() => {
     const root = document.documentElement;
@@ -451,25 +676,41 @@ export function AistarProvider({ children }: { children: React.ReactNode }) {
   }, [state.theme]);
 
   useEffect(() => {
+    if (!isReal()) return;
     const timer = window.setTimeout(() => {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch {
-        // storage full or restricted
+        // ignore
       }
     }, 180);
     return () => window.clearTimeout(timer);
   }, [state]);
 
-  const setPrivacyLevel = (id: string, privacy: PrivacyLevel) => {
-    dispatch({ type: 'UPDATE_MEMORY', id, patch: { privacy } });
-  };
-
-  return React.createElement(
-    StoreContext.Provider,
-    { value: { state, dispatch, setPrivacyLevel } },
-    children
+  const setPrivacyLevel = useCallback(
+    (id: string, privacy: PrivacyLevel) => {
+      dispatch({ type: 'UPDATE_MEMORY', id, patch: { privacy } });
+    },
+    [dispatch]
   );
+
+  const value = useMemo(
+    () => ({ state, dispatch, setPrivacyLevel, ready, meId, meName, refresh, logout }),
+    [state, dispatch, setPrivacyLevel, ready, meId, meName, refresh, logout]
+  );
+
+  if (!ready) {
+    return React.createElement(
+      'div',
+      {
+        className:
+          'h-[100dvh] w-full flex items-center justify-center bg-[var(--bg)] text-[var(--text-muted)] text-[13px]',
+      },
+      '正在进来…'
+    );
+  }
+
+  return React.createElement(StoreContext.Provider, { value }, children);
 }
 
 export function useAistarStore() {

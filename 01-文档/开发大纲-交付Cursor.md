@@ -1580,3 +1580,58 @@ const buf = await readFile(file);
 ### 34.7 现在的状态
 - `/app/` 只是**静态预览**：假数据、没有登录、没有 `/ws`，与我们真实的用户/AI/会话/记忆完全没打通；它的 `/api/chat` 也指向它自带的 `server.ts`（要 GEMINI_API_KEY），我们没启。
 - 老前端 `/`（`03-服务端/public/index.html` + `app.js` + `style.css`）**原样保留**，随时可回滚：删掉 `/opt/lan/public/app` 并把 `server.mjs` 的静态分支还原即可。
+
+## 三十五、2026-12-11 新前端接真后端：/ 换新界面，老界面挪到 /legacy/
+
+### 35.1 形态决定
+- 用户在 A/B/C 里选了 **A：接真后端，作为新主界面**（登录/注册、真实会话与消息、WebSocket 收发、记忆与提醒写回）；`/` 换成新界面，老界面挪到 `/legacy/` 兜底。
+- 在此之前 `/app/` 只是静态预览：假数据（`src/data/seed.ts`）、没有登录、没有 `/ws`，它的 `/api/chat` 还要 GEMINI_API_KEY。
+
+### 35.2 桥接层 `09-新前端/src/services/real.ts`（3.9 KB）
+- `TOKEN_KEY=aistar_token`、`NAME_KEY=aistar_name`；`getToken/getName/setAuth/clearAuth/isReal`。
+- `api<T>(path, body?)`：有 body 才 POST，带 `authorization: Bearer <token>`；`!res.ok` 抛 `ApiError(message, status)`。
+- `login(name, password)` → `POST /api/login {name, pwd}`；`register(name, password, nick)` → `POST /api/register {name, pwd, nick}`；`changePassword(oldPwd, pwd)` → `POST /api/pwd {oldPwd, pwd}`。
+- `connectWs(uid, onEvent)`：`ws(s)://<host>/ws?token=…`，断线 800ms×retry、上限 15s，返回停止函数。
+- **字段名必须对齐服务端**：服务端读的是 `body.pwd`（`server.mjs:947/963`）与 `body.oldPwd`（`server.mjs:983`），写成 `password`/`old` 会得到 400「密码 6–64 位」。
+
+### 35.3 数据映射 `09-新前端/src/services/mapState.ts`（8.0 KB）
+- `mapServerState(srv)` 返回部分 `AppState`：humans / companions / conversations / messages / memories / reminders / moments / activeConversationId / monthlyRmb。
+- 消息文本按 `kind` 降级：image `[图片]`、voice `[语音]`、sticker `[表情]`、file `[文件] 名字`、location `[位置]`、`recalled` → `（已撤回）`；usage 映射成 `{inputTokens,outputTokens,totalTokens,estimatedRmb}`。
+- 记忆卡：`category` 取 `m.key`（命中 身份/偏好/在做的事/关系/健康/忌讳），`privacy` 由 `m.scope`（private/group/public），`content` 取 `m.value`。
+- **演示残留必须一起清**：`monthlyTokens: 0`、`auditLogs: []`、`pendingInvites: []`，否则界面显示 seed 里的 18,420 tok 与 3 条假审核记录。
+
+### 35.4 仓库 `useAistarStore.ts`（22.4 KB）
+- 新增动作：`HYDRATE{patch}`、`UPSERT_MESSAGE{conversationId,message}`。
+- `HYDRATE` **整份替换**（只保留 `theme`/`activeNav`），避免 localStorage 里的演示数据混进来。
+- `UPSERT_MESSAGE` 去重：同 id 就更新；否则找 `senderType===human && content 相同 && id 以 msg- 开头` 的乐观消息替换；都没有才 append，并刷新会话的 `lastActiveAt/subtitle`。
+- `dispatch` 包一层：先 `dispatchRaw` 落本地，再按动作类型补一次服务端调用 ——
+  `ADD_MESSAGE→/api/send`、`TOGGLE_PIN|TOGGLE_MUTE→/api/conv/pref`、`EDIT_MESSAGE→/api/msg/edit`、`RECALL_MESSAGE→/api/msg/recall`、`TOGGLE_FAVORITE→/api/fav|/api/fav/delete`、`ADD_MEMORIES→/api/memory`（逐条）、`UPDATE_MEMORY→/api/memory`、`DELETE_MEMORY→/api/memory/delete`、`ADD_REMINDER→/api/remind`、`TOGGLE|DELETE_REMINDER→/api/remind/delete`、`ADD_MOMENT→/api/moment`（后 refresh）、`TOGGLE_MOMENT_LIKE→/api/moment/like`、`ADD_MOMENT_COMMENT→/api/moment/comment`。
+- 挂载时 `GET /api/state` → HYDRATE；WS 收到 `msg` 对 `msg` 与 `replies[]` 逐个 UPSERT（会话还不认识就 refresh），收到 `memory/proactive/remind` 直接 refresh；`!ready` 渲染「正在进来…」。
+
+### 35.5 登录门与退出
+- `App.tsx`：`const [authed,setAuthed]=useState(isReal())`，未登录渲染 `LoginScreen`（登录/注册 tab、账号/密码/昵称、错误行）。
+- `NavRail` 用户条右侧加「退出」按钮 → `logout()` 清 token 并回到登录页（实测回登录、token 已清）。
+- `ChatWorkspace`：发完消息后 `if (isReal()) return;`，跳过本地假 AI 回复、假审计、假提醒。
+
+### 35.6 目录形态切换
+- `03-服务端/public/legacy/` 放老三件套（`index.html`/`app.js`/`style.css`/`sw.js`/`manifest.webmanifest`/`icon.svg`），`index.html` 里的绝对路径改成相对（`./style.css`、`./app.js`、`./manifest.webmanifest`、`./icon.svg`）。
+- `09-新前端/dist/*` 放到 `03-服务端/public/` 根（`index.html` + `assets/`）；`public/app/`（上一版静态预览）删除。
+- `.gitignore` 去掉 `03-服务端/public/app/`（新构建产物进仓库，方便直接部署）。
+
+### 35.7 验收（本地 8850 与线上都对过）
+- 本地：`/` 登录 → 注册新号直接进 App（自动带「阿蓝」会话）；发「这是接真后端后的第一条消息」→ `/api/state` 里 `user:这是接真后端后的第一条消息`，随后 `ai:嗯。（演示模式·没配 Key）…` 由 WS 推回并渲染；退出回到登录页。
+- 本地：`/legacy/` 200 13,000、`/legacy/style.css` 200 66,206、`/legacy/app.js` 200 130,837；老界面登录后列表 1 条会话正常。
+- 线上：`/` 200 1,571、`/legacy/` 200、`/assets/index-en9MrrZE.js` 200 417,779、`/style.css` 404（老路径已下线）、`/app/` 404；`lan` active；`--bg` 计算值 `#080c14`、`body` 背景 `rgb(8,12,20)`。
+- 截图：`08-截图/0.7-界面/26-新界面-桌面.png`、`27-新界面-手机.png`、`28-登录-新界面-桌面.png`。
+
+### 35.8 五个坑
+1. **密码字段名**：服务端 `body.pwd`/`body.oldPwd`，前端写 `password` 只会得到 400。
+2. **`cp -r dist public/app` 会嵌套**：目标目录已存在时变成 `public/app/dist`，页面还加载旧 hash → 先 `rm -rf` 再 `cp -r`。
+3. **CSS 变量必须用本项目的名字**：`09-新前端/src/index.css` 只定义 `--bg/--surface-*/--border-hairline/--border-strong/--text-primary/--text-secondary/--text-muted/--accent/--ai-*`；写成老的 `--panel-1/--input/--border-subtle/--text-tertiary` 会「Tailwind 布局在、颜色全丢」——白边黑底、看起来像没加载样式。登录页第一版就是这么翻车的（本地登录页没截过图，上线才暴露）。
+4. **`run_code` 外层默认 120 秒**：scp 一个 3 MB 包含握手会超过，程序被 deadline 杀掉但传输没完成 → 给 `run_code` 传 `timeoutMs`（≤600000）。
+5. **favicon 404**：AI Studio 产物没有 `link rel=icon`，控制台一直一条 404；`index.html` 加 `<link rel="icon" href="data:," />` 即可。
+
+### 35.9 现在的形态与回滚
+- `/` = 新前端（React + Tailwind，真数据）；`/legacy/` = 老三件套（原生 JS，真数据）；`/app/` 已下线。
+- 回滚：把 `public/index.html`+`public/assets` 删掉、`public/legacy/*` 搬回 `public/` 根（`sed` 把相对路径改回 `/style.css`、`/app.js`），不用动 `server.mjs`（静态分支本来就支持目录）。
+- 服务端这轮**没有改动**，`03-服务端/server.mjs` 仍是 2,293 行 / 120,983 字节。

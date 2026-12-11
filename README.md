@@ -102,9 +102,9 @@ AI星球/
 │   ├── modwords.txt          词表
 │   ├── pricing.json          模型单价（元/百万 token）
 │   ├── vendor/qrcode.cjs     二维码生成（唯一第三方代码，无依赖）
-│   └── public/               index.html + app.js + style.css（无构建）；public/app/ 是新前端构建产物
+│   └── public/               新前端构建产物（index.html + assets/）；public/legacy/ 是老三件套
 ├── 04-安卓/                  安卓壳（Java + WebView，加载线上页面）
-├── 09-新前端/                AI Studio 导出的 React + Tailwind SPA（构建后发布到 /app/）
+├── 09-新前端/                AI Studio 导出的 React + Tailwind SPA（构建后发布到 /）
 ├── 05-工具/                  桥接 MCP、部署脚本、SSH（SSH 不入库）
 ├── 06-设计稿/                图标与设计源
 ├── 07-分发/                  内测包、话术（apk/zip 不入库，本地保留）
@@ -113,22 +113,26 @@ AI星球/
 
 ---
 
-## 新前端（/app/）
+## 前端两套（/ 与 /legacy/）
 
-仓库里的 `09-新前端/` 是另一个方向的界面（React + Tailwind，5 个视图：消息 / 名片 / 记忆 / 合规 / 架构）。
-它现在挂在 `/app/` 下作为**静态预览**：数据来自 `src/data/seed.ts` 的假数据 + localStorage，**没有登录、没有 websocket**，不读写生产 `data.json`。
+- `/` = **新前端**：`09-新前端/`（React + Tailwind，5 个视图：消息 / 名片 / 记忆 / 合规 / 架构），已经接真后端 —— 登录/注册、真实会话与消息、WebSocket 收发、记忆与提醒写回都打通，token 存 `localStorage.aistar_token`。
+- `/legacy/` = **老三件套**（`index.html` + `app.js` + `style.css`，无构建），同样连真实接口，作为兜底。
+- 两套界面共用同一份 `/api/*` 与 `/ws`；`03-服务端/public/` 根放新前端构建产物，`public/legacy/` 放老界面。
 
 ```bash
 cd 09-新前端
 npm install
 npx vite build --base=./
-rm -rf ../03-服务端/public/app && cp -r dist ../03-服务端/public/app
+rm -rf ../03-服务端/public/assets ../03-服务端/public/index.html
+cp -r dist/* ../03-服务端/public/
 ```
 
 构建前必须做的三处改动（否则跑不起来，原因见 `01-文档/开发大纲-交付Cursor.md` 第三十四节）：
 删掉 `package.json` 里的 `esbuild` 依赖、删掉 `index.html` 里的 `/@vite/client` 与 `/_aistudio-iframe.js` 并补 `window.__DEFINES__={}`、`src/data/seed.ts` 的图片路径改成 `assets/images/`。
 
-老前端 `/` 与新前端 `/app/` 互不影响，回滚只需删掉 `03-服务端/public/app`。
+回滚到老界面：`cd 03-服务端/public && rm -rf assets index.html && cp -r legacy/* .`，再把 `legacy/index.html` 里的 `./style.css`、`./app.js` 改回 `/style.css`、`/app.js`；静态文件不用重启服务。
+
+新前端的登录页与界面只用 `src/index.css` 里那套变量（`--bg`、`--surface-*`、`--border-hairline`、`--text-primary/secondary/muted`、`--accent`）；写老样式表里的 `--panel-1`、`--input` 会得到「布局在、颜色全丢」。
 
 ---
 

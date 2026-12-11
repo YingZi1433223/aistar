@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { isReal } from '../../services/real';
 import {
   Search,
   Pin,
@@ -254,6 +255,9 @@ export function ChatWorkspace({
     setDraft('');
     setReplyTo(null);
     setMentionOpen(false);
+
+    // 接了真后端：消息由 /api/send 落库，回复走 WebSocket，本地不再模拟。
+    if (isReal()) return;
 
     // Auto-capture "提醒我..." phrases into Reminders list (aistar Batch A4)
     const remindMatch = text.match(/提醒我(.{2,40})/);
@@ -1509,7 +1513,7 @@ export function ChatWorkspace({
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-[var(--text-secondary)]">
-                      「风」当前可见记忆透视
+                      「{state.companions.find((c) => activeConv?.memberCompanionIds.includes(c.id))?.name || 'AI'}」当前可见记忆透视
                     </span>
                     <button
                       type="button"

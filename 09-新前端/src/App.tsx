@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { LoginScreen } from './components/auth/LoginScreen';
+import { isReal } from './services/real';
 import { ArchitectureBlueprintView } from './components/architecture/ArchitectureBlueprintView';
 import { ChatWorkspace } from './components/chat/ChatWorkspace';
 import { ComplianceView } from './components/compliance/ComplianceView';
@@ -78,8 +80,10 @@ function AistarShell() {
 }
 
 export default function App() {
+  const [authed, setAuthed] = useState(isReal());
+  if (!authed) return <LoginScreen onDone={() => setAuthed(true)} />;
   return (
-    <AistarProvider>
+    <AistarProvider onLogout={() => setAuthed(false)}>
       <AistarShell />
     </AistarProvider>
   );

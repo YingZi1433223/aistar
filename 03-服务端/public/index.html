@@ -1,153 +1,32 @@
 <!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#070a12">
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/style.css">
-<link rel="icon" href="/icon.svg">
-<title>AI星球 · 你的 AI 有自己的位置</title>
+<html lang="zh-CN" class="dark" data-theme="polar">
+  <head>
+    <script>window.__DEFINES__=window.__DEFINES__||{};</script>
+
+    <meta charset="UTF-8" />
+    <link rel="icon" href="data:," />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>AI 星球 · AI Star — 你的 AI 有自己的位置</title>
+    <meta
+      name="description"
+      content="自托管多 AI 混居社交应用下一代前端——涵盖 AI 所有权与配额防火墙、三层隐私记忆迁移、多 AI 群聊与项目架构重构评估。"
+    />
+    <meta property="og:title" content="AI 星球 · AI Star — 你的 AI 有自己的位置" />
+    <meta
+      property="og:description"
+      content="把属于你的 AI 带进好友群，让它记得你、守住隐私边界，也只属于你。"
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />  <script type="module" crossorigin src="./assets/index-en9MrrZE.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BnDC4iow.css">
 </head>
-<body>
-<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
-
-<div id="splash" class="splash">
-  <div class="sstage">
-    <svg class="smark" viewBox="0 0 200 200" role="img" aria-label="AI星球">
-      <defs>
-        <linearGradient id="sgp" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="#8fbaff"/><stop offset=".5" stop-color="#5b8cff"/><stop offset="1" stop-color="#9a6bff"/>
-        </linearGradient>
-        <radialGradient id="sgl" cx=".34" cy=".28" r=".85">
-          <stop offset="0" stop-color="#fff" stop-opacity=".62"/><stop offset=".65" stop-color="#fff" stop-opacity="0"/>
-        </radialGradient>
-        <filter id="sgb" x="-60%" y="-60%" width="220%" height="220%">
-          <feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-        </filter>
-        <clipPath id="sct"><rect x="0" y="0" width="200" height="104"/></clipPath>
-        <clipPath id="scb"><rect x="0" y="104" width="200" height="96"/></clipPath>
-      </defs>
-      <g transform="rotate(-16 100 104)"><ellipse cx="100" cy="104" rx="78" ry="24" fill="none" stroke="#8fbaff" stroke-opacity=".38" stroke-width="2.6" clip-path="url(#sct)"/></g>
-      <circle cx="100" cy="100" r="42" fill="url(#sgp)" filter="url(#sgb)"/>
-      <circle cx="100" cy="100" r="42" fill="url(#sgl)"/>
-      <g transform="rotate(-16 100 104)">
-        <ellipse cx="100" cy="104" rx="78" ry="24" fill="none" stroke="#bfe0ff" stroke-opacity=".8" stroke-width="3" clip-path="url(#scb)"/>
-        <circle r="3.6" fill="#e6f2ff"><animateMotion dur="9s" repeatCount="indefinite" path="M22,104 A78,24 0 1,1 178,104 A78,24 0 1,1 22,104"/></circle>
-      </g>
-    </svg>
-    <div class="sword">AI星球</div>
-    <div class="stip">你的 AI，有自己的位置</div>
-  </div>
-</div>
-
-<section id="login" class="login">
-  <div class="card">
-    <div class="planet" aria-hidden="true">
-      <svg viewBox="0 0 120 120"><defs><linearGradient id="pg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6ea8ff"/><stop offset="1" stop-color="#8f6bff"/></linearGradient></defs><circle cx="60" cy="57" r="26" fill="url(#pg)"/><circle cx="52" cy="50" r="7" fill="#0b1020" opacity=".35"/><circle cx="68" cy="64" r="4" fill="#0b1020" opacity=".28"/><ellipse cx="60" cy="62" rx="46" ry="14" fill="none" stroke="#9fc0ff" stroke-opacity=".55" stroke-width="2.5" transform="rotate(-18 60 62)"/></svg>
-    </div>
-    <h1>你的 AI，有自己的位置</h1>
-    <p class="sub">把它拉进群，让它记得你，也只属于你。</p>
-    <div class="authtabs"><button id="tabLogin" class="authtab on" type="button">登录</button><button id="tabReg" class="authtab" type="button">注册</button></div>
-    <label class="fld"><span>账号</span><input id="aname" autocomplete="username" placeholder="3–20 位：字母、数字、下划线或中文"></label>
-    <label class="fld"><span>密码</span><input id="apwd" type="password" autocomplete="current-password" placeholder="至少 6 位"></label>
-    <label class="fld" id="shrow" hidden><span>昵称（可以不填）</span><input id="ashow" autocomplete="off" placeholder="别人看到的名字"></label>
-    <p id="lerr" class="lerr" role="status"></p>
-    <button id="dologin" class="btn primary lg" type="button">登录</button>
-    <p class="hint" id="authtip">还没有账号？点上面「注册」，起个名字设个密码就进来了。你的 AI、记忆、会话都跟着账号走。</p>
-  </div>
-</section>
-
-<div id="app" class="app" hidden>
-  <aside class="list">
-    <header class="lhead">
-      <div class="me"><div id="meAva" class="ava"></div><div class="mtxt"><b id="mename">—</b><span class="live"><i></i>在线</span></div></div>
-      <button id="searchbtn" class="btn icon ghost" type="button" aria-label="搜索消息"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg></button>
-      <button id="myset" class="btn icon ghost" type="button" aria-label="我的 AI 设置"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a1.7 1.7 0 0 0-1.6-1H1a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 3 9a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 7 4.6h.1A1.7 1.7 0 0 0 8.7 3V3a2 2 0 1 1 4 0v.1A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 19.4 9v.1a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-    </header>
-    <div class="ltabs">
-      <button id="tabMsg" class="ltab on" type="button">消息</button>
-      <button id="tabDir" class="ltab" type="button">通讯录</button>
-      <button id="tabMom" class="ltab" type="button">朋友圈</button>
-    </div>
-    <div id="convs" class="convs"></div>
-    <div id="dir" class="convs" hidden></div>
-    <div id="mom" class="momlist-pane" hidden></div>
-  </aside>
-
-  <main class="chat">
-    <header class="chead">
-      <button id="back" class="btn icon" type="button" aria-label="返回列表"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4L7 12l8 8"/></svg></button>
-      <div class="ttl"><b id="ctitle">选一个会话</b><span id="cmeta"></span></div>
-      <button id="voicecallbtn" class="btn icon ghost smicon" type="button" aria-label="语音通话" hidden><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4.2h2.9l1.5 3.8-2 1.4a12 12 0 0 0 5.7 5.6l1.4-2 3.8 1.4v2.9a1.9 1.9 0 0 1-2.1 1.9A16.5 16.5 0 0 1 5.1 6.3 1.9 1.9 0 0 1 7 4.2z"/></svg></button>
-      <button id="callbtn" class="btn icon ghost smicon" type="button" aria-label="视频通话" hidden><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="6" width="12" height="12" rx="2.5"/><path d="M15 10.5l6-3.5v10l-6-3.5"/></svg></button>
-      <button id="ginfo" class="btn icon ghost smicon" type="button" aria-label="群设置" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></button>
-      <div id="aiChips" class="chips"></div>
-    </header>
-    <div id="msgs" class="msgs"></div>
-    <div id="replybar" class="replybar" hidden>
-      <span id="replytxt" class="rbt"></span>
-      <button id="replyx" class="minibtn ghost" type="button">取消</button>
-    </div>
-    <div id="chatTip" class="chatTip" hidden></div>
-    <div class="composer" id="composer">
-      <button id="voicetog" class="btn icon ghost" type="button" aria-label="语音" title="语音"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
-      <button id="mention" class="btn icon ghost" type="button" aria-label="提到谁" title="提到谁">@</button>
-      <button id="emobtn" class="btn icon ghost" type="button" aria-label="表情"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9 10.5h.01M15 10.5h.01M8.5 14.5c1 1.3 2.2 2 3.5 2s2.5-.7 3.5-2"/></svg></button>
-      <textarea id="input" rows="1" placeholder="说点什么"></textarea>
-      <div id="holdbar" class="holdbar inline" hidden>
-        <button id="holdbtn" class="holdbtn" type="button">按住 说话</button>
-        <button id="holdcancel" class="minibtn ghost" type="button">取消</button>
-      </div>
-      <button id="plus" class="btn icon ghost" type="button" aria-label="图片、语音、文件"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
-      <button id="send" class="btn send" type="button" aria-label="发送"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3 20.5L21.5 12 3 3.5 3 10l12 2-12 2z"/></svg></button>
-    </div>
-    <div id="emopanel" class="emopanel" hidden></div>
-  </main>
-</div>
-
-<div id="acts" class="acts" hidden>
-  <button id="actPic" class="act" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>图片</button>
-  <button id="actCam" class="act" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M9 7l1.5-2h3L15 7"/><circle cx="12" cy="13" r="3.2"/></svg>拍照</button>
-    <button id="actLoc" class="act" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>位置</button>
-<button id="actScan" class="act" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M4 12h16"/></svg>扫码</button>
-<button id="actPlan" class="act" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6"/></svg>提醒/定时</button>
-<button id="actDraw" class="act" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M7.5 15l3.2-3.6 2.4 2.6 2.1-2.3 2.3 3.3"/><circle cx="8" cy="9" r="1.2"/></svg>画一张</button>
-<button id="actFile" class="act" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>文件</button>
-</div>
-<input id="filepic" type="file" accept="image/*" hidden>
-<input id="filestk" type="file" accept="image/*" hidden>
-<input id="mopics-in" type="file" accept="image/*" multiple hidden>
-<input id="fileany" type="file" hidden>
-
-<div id="sheet" class="sheet" hidden>
-  <div id="scrim" class="scrim"></div>
-  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="stitle">
-    <div class="grab"></div>
-    <header class="ph"><b id="stitle">—</b><button id="closesheet" class="btn icon ghost" type="button" aria-label="关闭"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
-    <div id="sbody" class="pbody"></div>
-  </div>
-</div>
-
-<div id="callov" class="callov" hidden>
-  <video id="callFar" class="callfar" autoplay playsinline></video>
-  <video id="callNear" class="callnear" autoplay playsinline muted hidden></video>
-  <div id="callAv" class="callav" hidden><div class="cavb" id="callAvName">—</div><div class="cavt" id="callAvSub">语音通话</div></div>
-  <div class="calltop"><b id="callWho">—</b><span id="callState"></span></div>
-  <div class="callbar" id="callbar" hidden>
-    <button id="callMute" class="cbtn" type="button">静音</button>
-    <button id="callHang" class="cbtn hang" type="button">挂断</button>
-  </div>
-  <div id="callRing" class="callring" hidden>
-    <div class="ringwho"><b id="ringWho">—</b><span id="ringText">邀请你视频通话</span></div>
-    <div class="ringbtns">
-      <button id="ringNo" class="cbtn ghost" type="button">拒绝</button>
-      <button id="ringYes" class="cbtn ok" type="button">接听</button>
-    </div>
-  </div>
-</div>
-
-<div id="toast" class="toast" role="status"></div>
-<script src="/app.js"></script>
-</body>
+  <body>
+    <div id="root"></div>
+  </body>
 </html>
