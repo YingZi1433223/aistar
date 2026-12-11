@@ -24,7 +24,7 @@ set "LOCAL_PORT=3000"
 set "SDK=C:\Users\LBH\tools\android\sdk"
 set "AVD=test34"
 set "PKG=com.lan.chat"
-set "URL=aistar://open?invite=lan-2026&phone=13800000001&code=123456"
+set "URL=aistar://open?name="
 
 rem  CLI override: aistar.bat phone | aistar.bat emu | aistar.bat apk
 if /I "%~1"=="phone" goto launch_phone_web
