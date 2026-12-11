@@ -5,6 +5,7 @@
 ## 状态
 - 2026-11-25 完成并实测：8 个工具全部跑通（打的是线上 https://<your-server>:80，自签证书用 07-分发/aistar.pem 做 ca）。
 - 已挂在 `~/.dsh/profiles/desktop/cordis.patch.yml`（备份：同名 .bak-20261125），dsh 已热加载出 `mcp__aistar__*` 命名空间。
+- 2026-12-11 生产库所有旧账号已清空（木野/阿岚/影一），原来的 token 全部失效；用新注册的账号跑 `aistar_login`。
 - 2026-12-05 登录态刷新：旧 token 已失效（中间的数据清理/重启清掉了会话），重跑 aistar_login（13800000001）已恢复，whoami 正常。
 - 2026-12-05 扩到 **13 个工具**：新增 aistar_wallet / aistar_draw / aistar_cards / aistar_card_install。线上实测 wallet、cards、cards?id 正常；draw 因生产还没配绘图 Key 走 400 提示（预期）；card_install 在本地副本（PORT=8846）上真装「沈知意」验证通过，生产库未改动。
 

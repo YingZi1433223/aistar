@@ -1502,3 +1502,27 @@ admin pwd：无 key 403 / 错 key 403 / 无此人 404 / 正常 200 → 旧密码
 - `07-分发/内测包-0.7/内测说明-0.7.txt`（8,284 → **8,308 字节**）：第二节改「怎么登录（自己注册，不用邀请码）」，写清注册规则、注册即送「阿蓝」、老账号=手机号+后六位、忘记密码找管理员；网页版链接从 `?invite=…&phone=…&code=…` 改成 `?name=你的账号`。
 - `07-分发/转发话术-0.7.md`（4,2xx 字节）：删掉「一人一码」对照表，改成「不用邀请码了」+ 新复制版（注册说明）。
 - `07-分发/内测包-0.7.zip` 重打：**326,848 → 326,857 字节**，sha256 `1ced6bc5afa6e01baf801956b55b3c55f00acfe232a5ae8249d1d530428c3b77`，内含 apk 329,140 / aistar.pem 1,143 / 说明 8,308。APK 本身不用重打——壳只加载线上页面。
+
+## 三十三、2026-12-11 清空生产库所有旧账号
+
+### 33.1 做了什么
+- 生产 `/opt/lan/data.json` 里 3 个账号（木野 `u_muye` / 13800000001、阿岚 `u_alan` / 13800000002、影一 `u_0582e0b5` / Yz1433223）全部删除，连带它们的 AI、会话、消息、记忆、好友关系、收藏、prefs、钱包、账本、审核日志。
+- 保留：官方角色卡 3 张（`db.cards`）、`db.official` / `db.draw` 通道配置、5 个没用过的内测码、`pricing.json`。
+- 清完的计数：users 0 / ais 0 / convs 0 / sessions 0 / msgs 0 / memories 0 / friends 0 / wallet 0 / ledger 0 / modLog 0；invites 5、cards 3 留着；`systemctl is-active lan`=active。
+
+### 33.2 动手前的两件事
+- 备份：服务器 `/opt/lan/data.json.bak-20261211-1512`（30,261 字节），并下载到本机 `03-服务端/_backup/data-before-wipe-20261211.json`（`_backup/` 已进 `.gitignore`，别入库）。
+- 确认不会被重新播种：`seed()` 只在 `data.json` 打不开且 `.bak` 也坏时才跑（`server.mjs:228` `if (!recovered) { db = seed(); await saveDb(); }`），所以原地清库是安全的；反过来，如果想恢复演示数据只能删掉 data.json。
+
+### 33.3 清理脚本的形状
+- `sudo systemctl stop lan`（避免进程内存里的 old db 回写覆盖）→ 读 JSON → 把 `users/ais/convs/msgs/memories/sessions/friends/requests/notices/files/reports/reads/typing/moments/proactive/reminders/prefs/favs/sched/wallet/ledger/modLog` 逐个置空（数组 `[]`、对象 `{}`）→ 写 `.tmp` 再 `rename` → `sudo systemctl start lan`。
+- 数组/对象要按原类型置空，别一律写 `{}`，否则 `msgs[cid].length` 之类会在下一轮渲染里炸。
+
+### 33.4 验收
+- 旧账号登录 → `401 {"error":"账号或密码不对"}`；`/api/state` 无 token → 401。
+- 注册探针 `probe_del_me` → 200 拿到 token（证明注册链路没被清坏），随后再跑一遍清理脚本回到 0 用户。
+- `/api/cards` 未登录回 `{"error":"auth"}`（列表本来就要登录），官方三张卡仍在库里。
+
+### 33.5 连带要改的文档
+- "演示账号 13800000001 / 000001" 的说法在 5 个文件里出现过，全部改成「自己注册」：根 `README.md`、`00-读我先.md`、`03-服务端/README.md`、`01-文档/接手文档.md`、`01-文档/项目大纲-含提示词空位.md`。
+- `03-服务端/files/` 里旧的用户上传件（头像、图片）没删，消息删掉后成了孤儿，占一点点磁盘，不影响功能。
