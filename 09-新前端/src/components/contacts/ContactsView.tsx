@@ -1,15 +1,24 @@
 import React, { useState } from 'react';
-import { Download, Upload, MessageSquare, Check, Edit3, Eye, Shield } from 'lucide-react';
+import { Download, Upload, MessageSquare, Check, Edit3, Eye, Shield, UserPlus, Store, X } from 'lucide-react';
+import { api, isReal } from '../../services/real';
 import { useAistarStore } from '../../store/useAistarStore';
 import { Avatar } from '../common/Avatar';
 import { MomentsFeed } from './MomentsFeed';
 
 export function ContactsView() {
-  const { state, dispatch } = useAistarStore();
+  const { state, dispatch, refresh } = useAistarStore();
   const [section, setSection] = useState<'cards' | 'moments'>('cards');
   const [selectedId, setSelectedId] = useState<string>(state.companions[0]?.id || 'ai-feng');
   const [cardMode, setCardMode] = useState<'preview' | 'edit'>('preview');
   const [notice, setNotice] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [phone, setPhone] = useState('');
+  const [found, setFound] = useState<{ uid: string; name: string; aiName: string; friend: boolean } | null>(null);
+  const [friendBusy, setFriendBusy] = useState('');
+  const [shopOpen, setShopOpen] = useState(false);
+  const [shopCards, setShopCards] = useState<Array<{ id: string; name: string; en: string; role: string; age: string; tags: string[]; tagline: string; first: string }>>([]);
+  const [shopDetail, setShopDetail] = useState<any>(null);
+  const [shopBusy, setShopBusy] = useState('');
 
   const selected = state.companions.find((c) => c.id === selectedId) || state.companions[0];
   const publicMemories = state.memories.filter(
@@ -20,6 +29,90 @@ export function ContactsView() {
   const [salutation, setSalutation] = useState(selected.originCard.salutation);
   const [temperament, setTemperament] = useState(selected.originCard.temperament);
   const [openingLine, setOpeningLine] = useState(selected.originCard.openingLine);
+
+  const friendHumans = state.humans.filter((h) => !h.isCurrentUser && state.friends.includes(h.id));
+
+  const doLookup = async () => {
+    if (!isReal()) return flash('演示模式：登录后才有真好友');
+    setFriendBusy('lookup');
+    try {
+      const r = await api<{ uid: string; name: string; aiName: string; friend: boolean }>('/api/lookup?phone=' + encodeURIComponent(phone.trim()));
+      setFound(r);
+    } catch (e) {
+      setFound(null);
+      flash(e instanceof Error ? e.message : '没找到这个号码');
+    } finally {
+      setFriendBusy('');
+    }
+  };
+
+  const doAddFriend = async () => {
+    if (!found) return;
+    setFriendBusy('add');
+    try {
+      await api('/api/friend', { uid: found.uid });
+      flash('加上了：' + found.name);
+      setAddOpen(false);
+      setPhone('');
+      setFound(null);
+      await refresh();
+    } catch (e) {
+      flash(e instanceof Error ? e.message : '加不上');
+    } finally {
+      setFriendBusy('');
+    }
+  };
+
+  const decideRequest = async (id: string, accept: boolean) => {
+    setFriendBusy(id);
+    try {
+      const r = await api<{ note?: string }>('/api/requests/decide', { id, accept });
+      flash(r.note || (accept ? '批了' : '拒了'));
+      await refresh();
+    } catch (e) {
+      flash(e instanceof Error ? e.message : '没处理成');
+    } finally {
+      setFriendBusy('');
+    }
+  };
+
+  const openShop = async () => {
+    setShopOpen(true);
+    setShopDetail(null);
+    try {
+      const r = await api<{ cards: any[] }>('/api/cards');
+      setShopCards(r.cards || []);
+    } catch (e) {
+      flash(e instanceof Error ? e.message : '商店没打开');
+    }
+  };
+
+  const openShopCard = async (id: string) => {
+    setShopBusy(id);
+    try {
+      const r = await api<{ card: any }>('/api/cards?id=' + encodeURIComponent(id));
+      setShopDetail(r.card);
+    } catch (e) {
+      flash(e instanceof Error ? e.message : '拿不到这张卡');
+    } finally {
+      setShopBusy('');
+    }
+  };
+
+  const installCard = async (id: string) => {
+    setShopBusy(id);
+    try {
+      const r = await api<{ note?: string }>('/api/cards/install', { id });
+      flash(r.note || '装好了');
+      setShopOpen(false);
+      setShopDetail(null);
+      await refresh();
+    } catch (e) {
+      flash(e instanceof Error ? e.message : '装不上');
+    } finally {
+      setShopBusy('');
+    }
+  };
 
   const handleSelectCompanion = (id: string) => {
     const comp = state.companions.find((c) => c.id === id);
@@ -138,7 +231,18 @@ export function ContactsView() {
         <div className="p-4 space-y-6">
           {/* My AI */}
           <div className="space-y-2">
-            <div className="px-1 text-xs font-medium text-[var(--text-muted)]">我的专属 AI</div>
+            <div className="px-1 flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[var(--text-muted)]">我的专属 AI</span>
+              <button
+                type="button"
+                onClick={() => void openShop()}
+                className="h-7 px-2 rounded-lg text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--surface-elevated)] border border-[var(--border-hairline)] inline-flex items-center gap-1 whitespace-nowrap"
+                title="官方精选角色卡：一键装到自己的 AI 上"
+              >
+                <Store size={13} />
+                角色卡商店
+              </button>
+            </div>
             {state.companions
               .filter((c) => c.isMine)
               .map((c) => (
@@ -175,7 +279,18 @@ export function ContactsView() {
 
           {/* Friends & Their AI */}
           <div className="space-y-2">
-            <div className="px-1 text-xs font-medium text-[var(--text-muted)]">好友与他们的 AI</div>
+            <div className="px-1 flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[var(--text-muted)]">好友与他们的 AI</span>
+              <button
+                type="button"
+                onClick={() => setAddOpen(true)}
+                className="h-7 px-2 rounded-lg text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--surface-elevated)] border border-[var(--border-hairline)] inline-flex items-center gap-1 whitespace-nowrap"
+                title="用手机号找人，加上就是好友"
+              >
+                <UserPlus size={13} />
+                加好友
+              </button>
+            </div>
             <div className="space-y-1">
               {state.companions
                 .filter((c) => !c.isMine)
@@ -214,6 +329,64 @@ export function ContactsView() {
                 ))}
             </div>
           </div>
+
+          {state.friendRequests.length > 0 && (
+            <div className="space-y-2">
+              <div className="px-1 text-xs font-medium text-[var(--text-muted)]">
+                等主人点头（{state.friendRequests.length}）
+              </div>
+              {state.friendRequests.map((r) => (
+                <div
+                  key={r.id}
+                  className="p-3 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border-hairline)] space-y-2"
+                >
+                  <div className="text-xs text-[var(--text-primary)] leading-relaxed">
+                    {r.fromName} 想跟「{r.aiName}」
+                    {r.kind === 'invite' ? '一起待在「' + (r.convTitle || '群聊') + '」' : '私聊'}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={friendBusy === r.id}
+                      onClick={() => void decideRequest(r.id, true)}
+                      className="h-7 px-3 rounded-lg text-[11px] font-medium text-[var(--text-primary)] bg-[var(--accent-soft)] disabled:opacity-50"
+                    >
+                      批准
+                    </button>
+                    <button
+                      type="button"
+                      disabled={friendBusy === r.id}
+                      onClick={() => void decideRequest(r.id, false)}
+                      className="h-7 px-3 rounded-lg text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] border border-[var(--border-hairline)] disabled:opacity-50"
+                    >
+                      拒绝
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {friendHumans.length > 0 && (
+            <div className="space-y-2">
+              <div className="px-1 text-xs font-medium text-[var(--text-muted)]">
+                好友（{friendHumans.length}）
+              </div>
+              <div className="space-y-1">
+                {friendHumans.map((h) => (
+                  <div key={h.id} className="px-3 py-2 rounded-xl flex items-center gap-3">
+                    <Avatar src={h.avatar} alt={h.name} fallbackText={h.initials} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm text-[var(--text-primary)] truncate">{h.name}</div>
+                      <div className="text-[11px] text-[var(--text-muted)] truncate">
+                        {h.companionId ? '他的 AI 在名片页' : '还没有 AI'}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </aside>
 
@@ -464,6 +637,153 @@ export function ContactsView() {
         </div>
         )}
       </main>
+
+      {addOpen && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-5" onClick={() => setAddOpen(false)}>
+          <div
+            className="w-full max-w-sm rounded-2xl bg-[var(--surface)] border border-[var(--border-hairline)] p-5 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-semibold text-[var(--text-primary)]">加好友</div>
+              <button type="button" onClick={() => setAddOpen(false)} className="text-[var(--text-muted)] hover:text-[var(--text-primary)]">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="对方的手机号（11 位）"
+                inputMode="numeric"
+                className="flex-1 h-10 px-3 rounded-xl bg-[var(--surface-list)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+              />
+              <button
+                type="button"
+                disabled={friendBusy === 'lookup'}
+                onClick={() => void doLookup()}
+                className="h-10 px-4 rounded-xl text-xs font-medium bg-[var(--surface-elevated)] border border-[var(--border-hairline)] text-[var(--text-primary)] disabled:opacity-50"
+              >
+                找找看
+              </button>
+            </div>
+            {found && (
+              <div className="p-3 rounded-xl bg-[var(--surface-list)] border border-[var(--border-hairline)] space-y-2">
+                <div className="text-sm text-[var(--text-primary)]">
+                  {found.name}
+                  {found.aiName ? (
+                    <span className="text-[11px] text-[var(--text-muted)]"> · 他的 AI：{found.aiName}</span>
+                  ) : null}
+                </div>
+                {found.friend ? (
+                  <div className="text-[11px] text-[var(--text-muted)]">已经是好友了</div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={friendBusy === 'add'}
+                    onClick={() => void doAddFriend()}
+                    className="h-8 px-3 rounded-lg text-xs font-medium text-[var(--text-primary)] bg-[var(--accent-soft)] disabled:opacity-50"
+                  >
+                    加为好友
+                  </button>
+                )}
+              </div>
+            )}
+            <div className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+              只有知道对方手机号才加得上；加完他就在「好友」里，能拉进群、能跟他的 AI 说话。
+            </div>
+          </div>
+        </div>
+      )}
+
+      {shopOpen && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-5" onClick={() => setShopOpen(false)}>
+          <div
+            className="w-full max-w-lg max-h-[80vh] overflow-y-auto rounded-2xl bg-[var(--surface)] border border-[var(--border-hairline)] p-5 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-semibold text-[var(--text-primary)]">角色卡商店</div>
+              <button type="button" onClick={() => setShopOpen(false)} className="text-[var(--text-muted)] hover:text-[var(--text-primary)]">
+                <X size={16} />
+              </button>
+            </div>
+
+            {shopDetail ? (
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  onClick={() => setShopDetail(null)}
+                  className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  ← 回商店
+                </button>
+                <div className="rounded-2xl overflow-hidden border border-[var(--border-hairline)] bg-[var(--surface-list)]">
+                  <div className="h-40 bg-[var(--surface-elevated)] flex items-center justify-center text-4xl font-semibold text-[var(--text-secondary)]">
+                    {shopDetail.coverId ? (
+                      <img src={'/api/file/' + shopDetail.coverId} alt={shopDetail.name} className="h-full w-full object-cover" />
+                    ) : (
+                      (shopDetail.first || shopDetail.name || '?').slice(0, 1)
+                    )}
+                  </div>
+                  <div className="p-4 space-y-1.5">
+                    <div className="text-[10px] tracking-[3px] text-[var(--text-muted)]">{shopDetail.en || ''}</div>
+                    <div className="text-xl font-semibold text-[var(--text-primary)] tracking-wide">{shopDetail.name}</div>
+                    <div className="text-[11px] text-[var(--text-secondary)]">{shopDetail.role || ''}</div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[var(--text-muted)] pt-1">
+                      {shopDetail.age ? <span>年龄 {shopDetail.age}</span> : null}
+                      {shopDetail.height ? <span>身高 {shopDetail.height}</span> : null}
+                      {(shopDetail.tags || []).map((t: string) => (
+                        <span key={t}>#{t}</span>
+                      ))}
+                    </div>
+                    {shopDetail.story ? (
+                      <p className="pt-2 text-xs leading-relaxed text-[var(--text-secondary)] whitespace-pre-wrap">{shopDetail.story}</p>
+                    ) : null}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={shopBusy === shopDetail.id}
+                  onClick={() => void installCard(shopDetail.id)}
+                  className="w-full h-10 rounded-xl text-sm font-medium bg-[var(--accent)] text-white disabled:opacity-50"
+                >
+                  装到我的 AI 上
+                </button>
+                <div className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+                  装的是设定：名字、说话方式、开场白。记忆和 Key 还是你自己的。
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {shopCards.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    disabled={shopBusy === c.id}
+                    onClick={() => void openShopCard(c.id)}
+                    className="w-full p-3 rounded-xl flex items-center gap-3 text-left bg-[var(--surface-list)] border border-[var(--border-hairline)] hover:bg-[var(--surface-elevated)] disabled:opacity-50"
+                  >
+                    <div className="w-10 h-10 rounded-full bg-[var(--surface-elevated)] flex items-center justify-center text-sm font-semibold text-[var(--text-secondary)] shrink-0">
+                      {(c.first || c.name).slice(0, 1)}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                        {c.name}
+                        <span className="ml-2 text-[10px] tracking-[2px] text-[var(--text-muted)]">{c.en}</span>
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)] truncate">{c.tagline || c.role}</div>
+                    </div>
+                  </button>
+                ))}
+                {shopCards.length === 0 && (
+                  <div className="text-[11px] text-[var(--text-muted)]">商店里还没有卡。</div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

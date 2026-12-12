@@ -466,6 +466,8 @@ export const INITIAL_STATE: AppState = {
       status: 'pending',
     },
   ],
+  friends: [],
+  friendRequests: [],
   monthlyTokens: 18420,
   monthlyRmb: 0.0368,
   validationChecklist: [

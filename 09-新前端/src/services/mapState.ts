@@ -23,6 +23,7 @@ export interface SrvState {
   unread: Record<string, number>;
   wallet?: { credits?: number; spent?: number };
   friends?: string[];
+  requests?: any[];
 }
 
 const ACCENTS = ['#7c8cff', '#5ad1b0', '#f0a15a', '#c58bff', '#6fb7ff', '#ff8f9c'];
@@ -253,6 +254,23 @@ export function mapServerState(srv: SrvState): Partial<AppState> {
     monthlyRmb: Number((srv.wallet && srv.wallet.spent) || 0),
     monthlyTokens: 0,
     auditLogs: [],
+    friends: Array.isArray(srv.friends) ? srv.friends.map(String) : [],
+    friendRequests: (srv.requests || [])
+      .filter((r: any) => r && r.status === 'pending')
+      .map((r: any) => {
+        const ai = (srv.ais || {})[r.aiId] || {};
+        const from = (srv.users || {})[r.fromUid] || {};
+        const conv = r.convId ? (srv.convs || []).find((c: any) => c.id === r.convId) : null;
+        return {
+          id: String(r.id),
+          kind: r.kind === 'invite' ? 'invite' : 'dm',
+          aiId: String(r.aiId || ''),
+          aiName: String(ai.name || ''),
+          fromName: String(from.name || ''),
+          convTitle: conv ? String(conv.title || '') : '',
+          status: String(r.status || 'pending'),
+        };
+      }),
     pendingInvites: [],
     moderation: {
       enabled: true,

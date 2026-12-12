@@ -1689,3 +1689,49 @@ aiModes: c.aiMode ? { ...c.aiMode } : {},
 
 ### 36.10 这一批之后还缺什么
 新前端仍没有入口的能力（下一步第二批）：角色卡商店与档案卡（`/api/cards*`、`/api/ai/card`、`/api/ai/cover`）、好友请求（`/api/friend`、`/api/lookup`、`/api/requests/decide`）、钱包与兑换（`/api/wallet`、`/api/redeem`、`/api/order*`）、语音与视频通话（`/ws` 的 `sig` 帧，旧前端 `CALL.mode/mediaFor/callMode` 可参照；`real.ts` 的 `wsRawSend` 现在是空实现，要先补）、画图（`/api/draw`）、主题（`/api/theme`，但两套前端主题 id 不同，暂不做）。
+
+## 三十七、2026-12-12 新前端补齐第二批：好友 / 钱包 / 角色卡 / 画图 / 通话（已上线）
+
+### 37.1 起因
+第一批（建群/群管理/转发/举报/定时）上线后，新前端仍缺 `/legacy/` 才有的六块能力：角色卡、好友请求、钱包与兑换、通话、画图、主题。这一批把前五块接上，主题留到以后（两套前端主题 id 不同，写进 `/api/theme` 会互相覆盖）。
+
+### 37.2 角色卡商店与档案卡
+- `ContactsView.tsx` 标题行加「角色卡商店」按钮 → `GET /api/cards` 列卡（澜 / 风 / 沈知意），点卡 `GET /api/cards?id=k_shen` 取详情（`coverId/en/name/role/age/height/tags/story/persona/call/opener`），「装到我的 AI 上」→ `POST /api/cards/install {id}` → `refresh()`。
+- 装完的现象：左侧「我的专属 AI」的名字、口头禅、说话风格全换成卡上的，配额 `余 30/30` 不变、记忆不动、Key 不动（服务端 note：「装好了。记忆和 Key 都还是你自己的。」）。
+
+### 37.3 好友请求
+- 「加好友」按钮 → 手机号输入 → `GET /api/lookup?phone=` 找人 → `POST /api/friend {uid}` → `refresh()`；「好友（N）」名单来自 `state.friends`（`mapState` 新映射）。
+- 请求卡「等主人点头（N）」来自 `state.friendRequests`（`mapState` 过滤 `status==='pending'`，名字取 `srv.ais[r.aiId]` / `srv.users[r.fromUid]`）；批准/拒绝打 `POST /api/requests/decide {id,accept}`。
+- 服务端契约：`POST /api/conv/dm` 的 body 字段是 **`aiId`**（不是 `target`）；AI 的 `allowDm !== true` 时返回 `{pending, needApprove:true}`，**不建会话** —— 这才是「等主人点头」的数据来源。
+
+### 37.4 钱包与会员（`components/account/WalletModal.tsx`，新文件）
+- `NavRail` 用户条加「额度」按钮，**只在导航栏展开时出现**（`expanded &&`，收起状态和「退出」一样藏起来）。
+- 打开即 `GET /api/wallet`：余额、会员到期、套餐、流水；买套餐 `POST /api/order {planId}` → `{order,qr,note}` 渲染二维码 →「我付好了」`POST /api/order/claim` + `POST /api/order/check` 读 `paid/note`；兑换码 `POST /api/redeem {code}`。
+- 底部两行状态也来自服务端：`pay.online`（支付通道未接）与 `draw.ready`（画图 Key 未配）。
+
+### 37.5 画图
+- 输入栏加「让 AI 画一张（按张扣额度）」按钮 → 弹窗 textarea（placeholder「要画什么？比如：夜里亮着灯的便利店门口，一个人站着」）→ `POST /api/draw {convId,prompt}`。
+- 没配 Key 时服务端 400「绘图服务还没配 Key（管理端填绘图 Key 后可用）」，错误**显示在弹窗里**而不是 toast。
+
+### 37.6 通话（`components/chat/CallOverlay.tsx`，新文件 332 行）
+- 从 `public/legacy/app.js:2588-2750` 的 `CALL` 状态机移植成 React：模块级 `startListener` + `export function requestCall(req)`；`RTC_CFG` 两个 Google STUN；`mediaFor(mode)` 语音只取音轨、视频失败降级纯音频。
+- 信令走 `/ws` 的 `sig` 帧：`{kind:'invite'|'answer'|'ice'|'reject'|'busy'|'hangup', ...}`，服务端 `server.mjs:101-106` 只做点对点转发、不落库。`services/real.ts` 里 `wsRawSend` 原本是空实现，本批补成真发（`activeSock.send(JSON.stringify(payload))`），并加 `onWsEvent(fn)` 订阅集合：`connectWs` 收到帧时同时喂给 store 与通话层。
+- UI：来电卡（拒绝/接听）、全屏通话（远端 `video` + 本地小窗、语音模式显示头像圆）、静音与挂断（红色圆按钮 `title="挂断"`）、错误气泡。
+- 群聊里点「语音/视频通话」取 `memberHumanIds` 里除自己外的第一个人；多于一个只打给第一个并提示「群聊里先只打给「X」」。
+- **仍然没有 TURN 中继**，只在 UDP 可直连时通；真机双端未验。
+
+### 37.7 类型与状态层
+- `types/aistar.ts`：新增 `FriendRequest {id, kind:'dm'|'invite', aiId, aiName, fromName, convTitle?, status}`；`AppState` 加 `friends: string[]`、`friendRequests: FriendRequest[]`。
+- `mapState.ts`：`SrvState` 加 `requests?: any[]`，映射 `friends` 与 `friendRequests`；`data/seed.ts` 的 `INITIAL_STATE` 补两个空数组（否则演示模式直接白屏）。
+- 踩坑：`ContactsView` 里已有一个 `flash()`（`setNotice((curr)=>curr===msg?null:curr)`），我又写了一个同名函数 → TS2451 重复声明、构建失败；直接复用原有的。
+
+### 37.8 验收（本地 8861 副本 + headless Chrome 9334）
+- 接口层：`/api/cards` 三张卡、`/api/cards?id=k_shen` 详情字段齐、`/api/cards/install` 200、`/api/lookup?phone=13900000009` 200、`/api/friend` 200（好友 1 → 2）、`/api/conv/dm {aiId:'ai_lan'}` 返回 `{pending,needApprove:true}`、`/api/requests/decide {accept:true}` 200、`/api/wallet` 200（余额 ¥3、两套餐、`pay.online:false`）、`/api/draw` 400「绘图服务还没配 Key」、错 conv 403「你不在这个会话里」。
+- 界面层（截图 `08-截图/0.7-界面/32..36`）：角色卡商店 → 沈知意详情（年龄 21 岁 / 身高 168cm / 清冷·懒散·口是心非 / 故事段）→ 装卡后「我的专属 AI」变成沈知意；加好友弹窗输 13900000009 → 找找看 → 加为好友 → 好友（2）；「等主人点头（1）阿岚 想跟「沈知意」私聊」→ 批准 → 请求带消失；额度弹窗 ¥3.00 / 未开通 / 月卡 ¥19 / 年卡 ¥168 / 兑换码框 / 「支付通道还没接通」；画图弹窗提交后当场显示没配 Key；通话点「视频通话」出现「阿岚 · 等待对方接听…」+ 本地预览（headless 假设备是绿色块）+ 挂断按钮。
+- 两个测试坑：① `document.querySelectorAll('button')` 里第一个含「沈知意」的是左侧联系人行，点它只会切换选中、不会打开卡片详情 —— 要点弹窗内的按钮必须先 `document.querySelector('div[class*="z-[80]"]')` 再在它里面找；② headless 下 `body.innerText` 查不到「挂断」不代表覆盖层没渲染（截图为真相）。
+
+### 37.9 上线（2026-12-12 22:19，纯静态）
+- 构建：`npx tsc --noEmit` 干净 → `npx vite build --base=./` → `dist/index.html 1,571`、`dist/assets/index-eEHTo1oE.css 46,167`、`dist/assets/index-DHoYpOEw.js 464,222`。
+- 发布：同第一批的 tar 三步；服务端顺手删旧 hash `index-DBYw8j7v.js`、`index-CzLE5wpB.css`。**`server.mjs` 一个字节未改（仍 121,192），纯静态不 restart。**
+- 线上：`/` 200 1,571、`/assets/index-DHoYpOEw.js` 200 464,222、`/assets/index-eEHTo1oE.css` 200 46,167、`/legacy/` 200 13,000、`/api/cards` 无 token 401，`lan` active。
+

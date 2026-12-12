@@ -94,6 +94,17 @@ export interface WsEvent {
   [k: string]: unknown;
 }
 
+// 模块级 socket 引用：sig 帧（通话信令）需要自己往外发。
+let activeSock: WebSocket | null = null;
+const wsListeners = new Set<(ev: WsEvent) => void>();
+
+export function onWsEvent(fn: (ev: WsEvent) => void): () => void {
+  wsListeners.add(fn);
+  return () => {
+    wsListeners.delete(fn);
+  };
+}
+
 // 断线自动重连；返回停止函数。服务端只推不认（除了 sig 帧自己发）。
 export function connectWs(uid: string, onEvent: (ev: WsEvent) => void): () => void {
   const token = getToken();
@@ -110,15 +121,20 @@ export function connectWs(uid: string, onEvent: (ev: WsEvent) => void): () => vo
     sock.onopen = () => {
       retry = 0;
     };
+    activeSock = sock;
     sock.onmessage = (e) => {
       try {
         const ev = JSON.parse(String(e.data)) as WsEvent;
-        if (ev && typeof ev.type === 'string') onEvent(ev);
+        if (ev && typeof ev.type === 'string') {
+          onEvent(ev);
+          for (const fn of wsListeners) fn(ev);
+        }
       } catch {
         // ignore
       }
     };
     sock.onclose = () => {
+      if (activeSock === sock) activeSock = null;
       sock = null;
       if (closed) return;
       retry += 1;
@@ -146,10 +162,14 @@ export function connectWs(uid: string, onEvent: (ev: WsEvent) => void): () => vo
 }
 
 // 只用于自定义事件（例如 sig 信令）；入参必须带 type。
-export function wsRawSend(payload: Record<string, unknown>) {
-  // 由 connectWs 内部持有的 socket 发不出去，这里保持空实现，
-  // 语音/视频通话部分在接通时再单独建通道。
-  void payload;
+export function wsRawSend(payload: Record<string, unknown>): boolean {
+  if (!activeSock || activeSock.readyState !== WebSocket.OPEN) return false;
+  try {
+    activeSock.send(JSON.stringify(payload));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function uploadBlob(

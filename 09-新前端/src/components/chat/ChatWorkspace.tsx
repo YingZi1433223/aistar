@@ -29,14 +29,18 @@ import {
   AlignJustify,
   Monitor,
   Image as ImageIcon,
+  Sparkles,
   Mic,
   Square,
   Forward as ForwardIcon,
   Flag,
   CalendarClock,
+  Phone,
+  Video,
 } from 'lucide-react';
 import { THEME_PRESETS } from '../../data/seed';
 import { sendCompanionChat } from '../../services/api';
+import { CallOverlay, requestCall } from './CallOverlay';
 import { useAistarStore } from '../../store/useAistarStore';
 import { AIStatus, Companion, Message, MessageMedia } from '../../types/aistar';
 import { api, fileUrl, uploadBlob } from '../../services/real';
@@ -138,6 +142,9 @@ export function ChatWorkspace({
   const [schedAt, setSchedAt] = useState('');
   const [busyAction, setBusyAction] = useState(false);
   const [kickArmed, setKickArmed] = useState('');
+  const [drawOpen, setDrawOpen] = useState(false);
+  const [drawPrompt, setDrawPrompt] = useState('');
+  const [drawBusy, setDrawBusy] = useState(false);
 
   // Desktop ergonomics: resizable split panes, in-chat search (Cmd+F), and density toggle
   const [listWidth, setListWidth] = useState(296);
@@ -630,6 +637,37 @@ export function ChatWorkspace({
     }
   };
 
+  const startCallWith = (mode: 'audio' | 'video') => {
+    if (!activeConv) return;
+    const others = activeConv.memberHumanIds.filter((id) => id !== currentUser.id);
+    if (!others.length) return showToast('这里没有可以通话的人');
+    const peer = others[0];
+    const name = state.humans.find((h) => h.id === peer)?.name || '对方';
+    if (others.length > 1) showToast('群聊里先只打给「' + name + '」');
+    requestCall({ convId: activeConv.id, peer, peerName: name, mode });
+  };
+
+  const doDraw = async () => {
+    if (!activeConv) return;
+    const prompt = drawPrompt.trim();
+    if (!prompt) return showToast('要画什么');
+    setDrawBusy(true);
+    try {
+      const r = await api<{ ok: boolean; credits: number; price: number }>('/api/draw', {
+        convId: activeConv.id,
+        prompt,
+      });
+      setDrawOpen(false);
+      setDrawPrompt('');
+      showToast('画好了（扣 ¥' + Number(r.price).toFixed(2) + '，剩 ¥' + Number(r.credits).toFixed(2) + '）');
+      await refresh();
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : '画不出来');
+    } finally {
+      setDrawBusy(false);
+    }
+  };
+
   const doSchedule = async () => {
     if (!activeConv || !schedText.trim()) return;
     const at = new Date(schedAt).getTime();
@@ -1088,6 +1126,23 @@ export function ChatWorkspace({
                 <span>启动器 v2.2</span>
               </button>
             )}
+
+            <button
+              type="button"
+              title="语音通话"
+              onClick={() => startCallWith('audio')}
+              className="h-9 w-9 rounded-lg inline-flex items-center justify-center shrink-0 border bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-hairline)] hover:text-[var(--text-primary)] transition-colors"
+            >
+              <Phone className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              title="视频通话"
+              onClick={() => startCallWith('video')}
+              className="h-9 w-9 rounded-lg inline-flex items-center justify-center shrink-0 border bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-hairline)] hover:text-[var(--text-primary)] transition-colors"
+            >
+              <Video className="w-3.5 h-3.5" />
+            </button>
 
             {activeConv?.type === 'group' && (
               <button
@@ -1644,6 +1699,14 @@ export function ChatWorkspace({
               }`}
             >
               {recording ? <Square className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              title="让 AI 画一张（按张扣额度）"
+              onClick={() => setDrawOpen(true)}
+              className="h-11 w-11 rounded-xl inline-flex items-center justify-center shrink-0 border bg-[var(--surface-elevated)] border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <Sparkles className="w-4 h-4" />
             </button>
             <button
               type="button"
@@ -2279,6 +2342,45 @@ export function ChatWorkspace({
           </div>
         </div>
       )}
+
+      {drawOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-5" onClick={() => setDrawOpen(false)}>
+          <div
+            className="w-full max-w-md rounded-2xl bg-[var(--surface)] border border-[var(--border-hairline)] p-5 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-sm font-semibold text-[var(--text-primary)]">画一张</div>
+            <textarea
+              value={drawPrompt}
+              onChange={(e) => setDrawPrompt(e.target.value)}
+              placeholder="要画什么？比如：夜里亮着灯的便利店门口，一个人站着"
+              className="w-full h-24 px-3 py-2 rounded-xl bg-[var(--surface-list)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)] outline-none resize-none focus:border-[var(--accent)]"
+            />
+            <div className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+              一张大概几十秒；按张扣余额，会员半价。画出来的图会发在当前会话里。
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDrawOpen(false)}
+                className="h-9 px-4 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                算了
+              </button>
+              <button
+                type="button"
+                disabled={drawBusy}
+                onClick={() => void doDraw()}
+                className="h-9 px-4 rounded-lg text-xs font-medium bg-[var(--accent)] text-white disabled:opacity-50"
+              >
+                {drawBusy ? '画着…' : '开始画'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <CallOverlay />
 
       {/* Lightweight Toast */}
       {toast && (

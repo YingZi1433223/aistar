@@ -201,6 +201,16 @@ export interface MomentPost {
   comments: MomentComment[];
 }
 
+export interface FriendRequest {
+  id: string;
+  kind: 'dm' | 'invite';
+  aiId: string;
+  aiName: string;
+  fromName: string;
+  convTitle?: string;
+  status: string;
+}
+
 export interface AppState {
   theme: ThemePreset;
   activeNav: NavSection;
@@ -218,4 +228,6 @@ export interface AppState {
   validationChecklist: ValidationChecklistItem[];
   reminders: ReminderItem[];
   moments: MomentPost[];
+  friends: string[];
+  friendRequests: FriendRequest[];
 }

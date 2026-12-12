@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { THEME_PRESETS } from '../../data/seed';
 import { useAistarStore } from '../../store/useAistarStore';
+import { WalletModal } from '../account/WalletModal';
 import { NavSection } from '../../types/aistar';
 import { Avatar } from '../common/Avatar';
 
@@ -45,6 +46,7 @@ export function NavRail({
 }) {
   const { state, dispatch, logout } = useAistarStore();
   const [themeOpen, setThemeOpen] = useState(false);
+  const [walletOpen, setWalletOpen] = useState(false);
   const [expanded, setExpanded] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1360 : false
   );
@@ -321,6 +323,16 @@ export function NavRail({
             {expanded && (
               <button
                 type="button"
+                onClick={() => setWalletOpen(true)}
+                title="额度与会员"
+                className="shrink-0 rounded-lg px-2 py-1 text-[11px] text-[var(--text-muted)] hover:bg-[var(--surface-list)] hover:text-[var(--text-primary)]"
+              >
+                额度
+              </button>
+            )}
+            {expanded && (
+              <button
+                type="button"
                 onClick={logout}
                 title="退出登录"
                 className="shrink-0 rounded-lg px-2 py-1 text-[11px] text-[var(--text-muted)] hover:bg-[var(--surface-list)] hover:text-[var(--text-primary)]"
@@ -331,6 +343,8 @@ export function NavRail({
           </div>
         </div>
       </aside>
+
+      <WalletModal open={walletOpen} onClose={() => setWalletOpen(false)} />
 
       {/* Mobile Bottom Tab Bar (56px, strictly <= 15% mobile viewport cap) */}
       <nav
