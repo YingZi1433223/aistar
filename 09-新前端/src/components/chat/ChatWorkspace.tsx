@@ -28,11 +28,18 @@ import {
   ChevronDown,
   AlignJustify,
   Monitor,
+  Image as ImageIcon,
+  Mic,
+  Square,
+  Forward as ForwardIcon,
+  Flag,
+  CalendarClock,
 } from 'lucide-react';
 import { THEME_PRESETS } from '../../data/seed';
 import { sendCompanionChat } from '../../services/api';
 import { useAistarStore } from '../../store/useAistarStore';
-import { AIStatus, Companion, Message } from '../../types/aistar';
+import { AIStatus, Companion, Message, MessageMedia } from '../../types/aistar';
+import { api, fileUrl, uploadBlob } from '../../services/real';
 import { Avatar } from '../common/Avatar';
 
 const STATUS_META: Record<AIStatus, { label: string; color: string }> = {
@@ -67,12 +74,37 @@ function formatDayLabel(iso: string) {
   }
 }
 
+function shrinkImage(file: File, maxSide: number): Promise<{ blob: Blob; w: number; h: number }> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const w = img.naturalWidth;
+      const h = img.naturalHeight;
+      const s = Math.min(1, maxSide / Math.max(w, h));
+      const tw = Math.max(1, Math.round(w * s));
+      const th = Math.max(1, Math.round(h * s));
+      const cv = document.createElement('canvas');
+      cv.width = tw;
+      cv.height = th;
+      cv.getContext('2d')?.drawImage(img, 0, 0, tw, th);
+      URL.revokeObjectURL(url);
+      cv.toBlob((b) => resolve({ blob: b && b.size ? b : file, w: tw, h: th }), 'image/jpeg', 0.86);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve({ blob: file, w: 0, h: 0 });
+    };
+    img.src = url;
+  });
+}
+
 export function ChatWorkspace({
   onOpenLauncher,
 }: {
   onOpenLauncher?: () => void;
 }) {
-  const { state, dispatch } = useAistarStore();
+  const { state, dispatch, refresh } = useAistarStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [convFilter, setConvFilter] = useState<'all' | 'dm' | 'group'>('all');
   const [inspectorOpen, setInspectorOpen] = useState(() =>
@@ -95,6 +127,17 @@ export function ChatWorkspace({
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
   const [selectedGroupAis, setSelectedGroupAis] = useState<string[]>(['ai-feng', 'ai-xingchen']);
+  const [groupPanelOpen, setGroupPanelOpen] = useState(false);
+  const [announceDraft, setAnnounceDraft] = useState('');
+  const [invitePicked, setInvitePicked] = useState('');
+  const [forwardMsg, setForwardMsg] = useState<Message | null>(null);
+  const [reportMsg, setReportMsg] = useState<Message | null>(null);
+  const [reportReason, setReportReason] = useState('');
+  const [schedOpen, setSchedOpen] = useState(false);
+  const [schedText, setSchedText] = useState('');
+  const [schedAt, setSchedAt] = useState('');
+  const [busyAction, setBusyAction] = useState(false);
+  const [kickArmed, setKickArmed] = useState('');
 
   // Desktop ergonomics: resizable split panes, in-chat search (Cmd+F), and density toggle
   const [listWidth, setListWidth] = useState(296);
@@ -210,6 +253,98 @@ export function ChatWorkspace({
       };
     }
     return { ok: true };
+  };
+
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const [busyUpload, setBusyUpload] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const recRef = useRef<{ mr: MediaRecorder | null; chunks: Blob[]; stream: MediaStream | null; t0: number }>({
+    mr: null,
+    chunks: [],
+    stream: null,
+    t0: 0,
+  });
+
+  const sendMediaMessage = (kind: 'image' | 'voice', media: MessageMedia) => {
+    if (!activeConv) return;
+    const msg: Message = {
+      id: `msg-${Date.now()}`,
+      conversationId: activeConv.id,
+      senderId: currentUser.id,
+      senderName: currentUser.name,
+      senderType: 'human',
+      content: kind === 'image' ? '[图片]' : '[语音]',
+      kind,
+      media,
+      createdAt: new Date().toISOString(),
+    };
+    dispatch({ type: 'ADD_MESSAGE', conversationId: activeConv.id, message: msg });
+  };
+
+  const pickImage = async (file: File) => {
+    if (busyUpload) return;
+    setBusyUpload(true);
+    try {
+      const gif = /gif/i.test(file.type || '');
+      const shrunk = gif ? { blob: file, w: 0, h: 0 } : await shrinkImage(file, 1600);
+      if (shrunk.blob.size > 2 * 1024 * 1024) throw new Error('这张图太大，压不进 2MB');
+      const up = await uploadBlob(shrunk.blob, { name: file.name, w: shrunk.w, h: shrunk.h });
+      sendMediaMessage('image', { id: up.id, mime: up.mime, bytes: up.bytes, w: shrunk.w, h: shrunk.h, dur: 0, name: file.name });
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : '图片发不出去');
+    } finally {
+      setBusyUpload(false);
+    }
+  };
+
+  const toggleRecord = async () => {
+    if (!recording) {
+      if (!navigator.mediaDevices || typeof MediaRecorder === 'undefined') {
+        showToast('这个设备不支持录音');
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mr = new MediaRecorder(stream);
+        const rec = { mr, chunks: [] as Blob[], stream, t0: Date.now() };
+        mr.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size) rec.chunks.push(ev.data);
+        };
+        mr.start();
+        recRef.current = rec;
+        setRecording(true);
+      } catch {
+        showToast('拿不到麦克风权限');
+      }
+      return;
+    }
+    const rec = recRef.current;
+    setRecording(false);
+    if (!rec.mr) return;
+    const dur = (Date.now() - rec.t0) / 1000;
+    const blob = await new Promise<Blob | null>((resolve) => {
+      rec.mr!.onstop = () => {
+        rec.stream?.getTracks().forEach((t) => t.stop());
+        const type = (rec.mr!.mimeType || 'audio/webm').split(';')[0];
+        const out = new Blob(rec.chunks, { type });
+        resolve(dur < 0.7 || out.size < 800 ? null : out);
+      };
+      rec.mr!.stop();
+    });
+    recRef.current = { mr: null, chunks: [], stream: null, t0: 0 };
+    if (!blob) {
+      showToast('太短了，多说一会儿');
+      return;
+    }
+    try {
+      setBusyUpload(true);
+      const up = await uploadBlob(blob, { name: 'voice', dur });
+      sendMediaMessage('voice', { id: up.id, mime: up.mime, bytes: up.bytes, w: 0, h: 0, dur });
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : '语音发不出去');
+    } finally {
+      setBusyUpload(false);
+    }
   };
 
   const handleSend = async () => {
@@ -438,9 +573,100 @@ export function ChatWorkspace({
     return Date.now() - new Date(msg.createdAt).getTime() <= 120_000;
   };
 
-  const handleCreateGroup = (e: React.FormEvent) => {
+  const groupConv = activeConv && activeConv.type === 'group' ? activeConv : null;
+  const groupMembers = useMemo(() => {
+    if (!groupConv) return [] as Array<{ id: string; name: string; isAi: boolean; owner: string }>;
+    const out: Array<{ id: string; name: string; isAi: boolean; owner: string }> = [];
+    for (const id of groupConv.memberHumanIds || []) {
+      const h = state.humans.find((x) => x.id === id);
+      if (h) out.push({ id: h.id, name: h.name, isAi: false, owner: '' });
+    }
+    for (const id of groupConv.memberCompanionIds || []) {
+      const c = state.companions.find((x) => x.id === id);
+      if (c) out.push({ id: c.id, name: c.name, isAi: true, owner: c.ownerName });
+    }
+    return out;
+  }, [groupConv, state.humans, state.companions]);
+  const iAmGroupAdmin = Boolean(groupConv && groupConv.creatorId === currentUser.id);
+  const inviteCandidates = useMemo(() => {
+    const inH = new Set(groupConv ? groupConv.memberHumanIds : []);
+    const inA = new Set(groupConv ? groupConv.memberCompanionIds : []);
+    const ais = state.companions
+      .filter((c) => !inA.has(c.id))
+      .map((c) => ({ id: c.id, name: c.name, kind: 'AI' }));
+    const hs = state.humans
+      .filter((h) => !inH.has(h.id) && !h.isCurrentUser)
+      .map((h) => ({ id: h.id, name: h.name, kind: '人' }));
+    return ais.concat(hs).slice(0, 40);
+  }, [groupConv, state.humans, state.companions]);
+
+  const groupCall = async (path: string, body: Record<string, unknown>, ok: string) => {
+    setBusyAction(true);
+    try {
+      await api(path, body);
+      await refresh();
+      showToast(ok);
+      return true;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '操作没成');
+      return false;
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const doForward = async (toConv: string) => {
+    if (!forwardMsg || !activeConv) return;
+    const ok = await groupCall('/api/msg/forward', { fromConv: activeConv.id, toConv, msgId: forwardMsg.id }, '转发过去了');
+    if (ok) setForwardMsg(null);
+  };
+
+  const doReport = async () => {
+    if (!reportMsg || !activeConv) return;
+    const ok = await groupCall('/api/report', { convId: activeConv.id, msgId: reportMsg.id, reason: reportReason.trim() }, '举报收到了，我们会看');
+    if (ok) {
+      setReportMsg(null);
+      setReportReason('');
+    }
+  };
+
+  const doSchedule = async () => {
+    if (!activeConv || !schedText.trim()) return;
+    const at = new Date(schedAt).getTime();
+    if (!isFinite(at)) {
+      showToast('先选个时间');
+      return;
+    }
+    const ok = await groupCall('/api/sched', { convId: activeConv.id, text: schedText.trim(), at }, '定时消息排上了');
+    if (ok) {
+      setSchedOpen(false);
+      setSchedText('');
+    }
+  };
+
+  const handleCreateGroup = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newGroupName.trim() || selectedGroupAis.length === 0) return;
+    if (isReal()) {
+      setBusyAction(true);
+      try {
+        const r = await api<{ conv: { id: string }; pending: string[] }>('/api/conv/group', {
+          title: newGroupName.trim(),
+          members: selectedGroupAis,
+        });
+        setNewGroupName('');
+        setNewGroupOpen(false);
+        await refresh();
+        dispatch({ type: 'SELECT_CONVERSATION', conversationId: r.conv.id });
+        setMobileShowChat(true);
+        showToast(r.pending && r.pending.length ? '群建好了，有 ' + r.pending.length + ' 个 AI 要等主人同意' : '群建好了');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : '建群没成');
+      } finally {
+        setBusyAction(false);
+      }
+      return;
+    }
     dispatch({
       type: 'CREATE_GROUP',
       title: newGroupName.trim(),
@@ -609,7 +835,10 @@ export function ChatWorkspace({
             </button>
             <button
               type="button"
-              onClick={() => setNewGroupOpen(true)}
+              onClick={() => {
+                if (isReal()) setSelectedGroupAis([myCompanion.id]);
+                setNewGroupOpen(true);
+              }}
               title="新建多 AI 混居群"
               className="h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)] bg-[var(--surface-elevated)] border border-[var(--border-hairline)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap shrink-0"
             >
@@ -860,6 +1089,21 @@ export function ChatWorkspace({
               </button>
             )}
 
+            {activeConv?.type === 'group' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAnnounceDraft(activeConv.announceText || '');
+                  setGroupPanelOpen(true);
+                }}
+                title="群管理：公告、邀请、移人"
+                className="h-9 px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium border bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-hairline)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap shrink-0"
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">群管理</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setInspectorOpen((v) => !v)}
@@ -1099,7 +1343,18 @@ export function ChatWorkspace({
                           : 'bg-[var(--surface-bubble-other)] text-[var(--text-primary)] border-[var(--border-hairline)] rounded-tl-sm'
                       }`}
                     >
-                      {msg.content}
+                      {msg.kind === 'image' && msg.media ? (
+                        <img
+                          src={fileUrl(msg.media.id)}
+                          alt={msg.media.name || '图片'}
+                          onClick={() => window.open(fileUrl(msg.media!.id), '_blank')}
+                          className="max-w-[240px] max-h-[280px] rounded-xl object-cover cursor-zoom-in"
+                        />
+                      ) : msg.kind === 'voice' && msg.media ? (
+                        <audio controls src={fileUrl(msg.media.id)} className="h-9 max-w-[220px]" />
+                      ) : (
+                        msg.content
+                      )}
                     </div>
                   )}
 
@@ -1165,6 +1420,26 @@ export function ChatWorkspace({
                       >
                         <Bookmark className="w-3.5 h-3.5" />
                       </button>
+                      {!msg.recalled && (
+                        <button
+                          type="button"
+                          onClick={() => setForwardMsg(msg)}
+                          title="转发到别的会话"
+                          className="p-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]"
+                        >
+                          <ForwardIcon className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {msg.senderId !== currentUser.id && !msg.recalled && (
+                        <button
+                          type="button"
+                          onClick={() => { setReportMsg(msg); setReportReason(''); }}
+                          title="举报这条"
+                          className="p-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]"
+                        >
+                          <Flag className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       {canEditMessage(msg) && (
                         <button
                           type="button"
@@ -1337,6 +1612,53 @@ export function ChatWorkspace({
           )}
 
           <div className="flex items-end gap-2.5">
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files && e.target.files[0];
+                e.target.value = '';
+                if (f) void pickImage(f);
+              }}
+            />
+            <button
+              type="button"
+              title="发图片"
+              onClick={() => fileRef.current?.click()}
+              disabled={busyUpload}
+              className="h-11 w-11 rounded-xl inline-flex items-center justify-center shrink-0 bg-[var(--surface-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
+            >
+              <ImageIcon className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              title={recording ? '结束录音，发出去' : '录一条语音' }
+              onClick={() => void toggleRecord()}
+              disabled={busyUpload}
+              className={`h-11 w-11 rounded-xl inline-flex items-center justify-center shrink-0 border disabled:opacity-40 ${
+                recording
+                  ? 'bg-[var(--accent)] text-white border-transparent animate-pulse'
+                  : 'bg-[var(--surface-elevated)] border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {recording ? <Square className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              title="定时发送（最多 30 天内）"
+              onClick={() => {
+                setSchedText(draft);
+                const d = new Date(Date.now() + 10 * 60 * 1000);
+                const p = (n: number) => (n < 10 ? '0' + n : String(n));
+                setSchedAt(d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()));
+                setSchedOpen(true);
+              }}
+              className="h-11 w-11 rounded-xl inline-flex items-center justify-center shrink-0 border bg-[var(--surface-elevated)] border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <CalendarClock className="w-4 h-4" />
+            </button>
             <textarea
               ref={inputRef}
               value={draft}
@@ -1838,6 +2160,123 @@ export function ChatWorkspace({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Group management */}
+      {groupPanelOpen && groupConv && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={() => setGroupPanelOpen(false)}>
+          <div className="w-full max-w-md max-h-[80vh] overflow-y-auto rounded-2xl bg-[var(--surface)] border border-[var(--border-hairline)] p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-semibold">群管理 · {groupConv.title}</h3>
+              <button type="button" onClick={() => setGroupPanelOpen(false)} className={"h-8 px-2.5 rounded-lg text-xs border border-[var(--border-hairline)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"}>关闭</button>
+            </div>
+            <div className="mb-4">
+              <div className="text-xs text-[var(--text-muted)] mb-1.5">群公告（只有群主能改）</div>
+              <textarea value={announceDraft} onChange={(e) => setAnnounceDraft(e.target.value)} rows={2} placeholder={groupConv.announceText || '写一条公告，成员进群就能看到'} className="w-full rounded-xl bg-[var(--surface-elevated)] border border-[var(--border-hairline)] p-2.5 text-xs resize-none outline-none" />
+              <button
+                type="button"
+                disabled={busyAction || announceDraft.trim().length === 0}
+                onClick={() => void groupCall('/api/conv/announce', { convId: groupConv.id, text: announceDraft.trim() }, '公告改了').then((ok) => { if (ok) setAnnounceDraft(''); })}
+                className={"h-9 px-3 rounded-lg text-xs font-medium bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] disabled:opacity-40" + " mt-2"}
+              >发布公告</button>
+            </div>
+            <div className="mb-4">
+              <div className="text-xs text-[var(--text-muted)] mb-1.5">成员 {groupMembers.length}</div>
+              {groupMembers.map((m) => (
+                <div key={m.id} className="flex items-center gap-2 py-1.5">
+                  <span className="text-xs truncate flex-1">{m.name}{m.isAi ? '' : ' · 人'}{m.owner ? ' · ' + m.owner : ''}</span>
+                  {iAmGroupAdmin && m.id !== currentUser.id && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busyAction || kickArmed !== m.id}
+                        onClick={() => { if (kickArmed !== m.id) { setKickArmed(m.id); return; } setKickArmed(''); void groupCall('/api/conv/kick', { convId: groupConv.id, uid: m.id }, '移出去了'); }}
+                        className={"h-8 px-2.5 rounded-lg text-xs border border-[var(--border-hairline)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"}
+                      >{kickArmed === m.id ? '确认移出' : '移出'}</button>
+                      {!m.isAi && (
+                        <button
+                          type="button"
+                          disabled={busyAction}
+                          onClick={() => void groupCall('/api/conv/admin', { convId: groupConv.id, uid: m.id }, '设定群主')}
+                          className={"h-8 px-2.5 rounded-lg text-xs border border-[var(--border-hairline)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"}
+                        >设为群主</button>
+                      )}
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div>
+              <div className="text-xs text-[var(--text-muted)] mb-1.5">邀请进群</div>
+              <div className="max-h-40 overflow-y-auto">
+                {inviteCandidates.map((c) => (
+                  <div key={c.id} className="flex items-center gap-2 py-1">
+                    <span className="text-xs truncate flex-1">{c.name} · {c.kind}</span>
+                    <button
+                      type="button"
+                      disabled={busyAction || invitePicked === c.id}
+                      onClick={() => { setInvitePicked(c.id); void groupCall('/api/conv/invite', { convId: groupConv.id, target: c.id }, '邀请发出去了').then(() => setInvitePicked('')); }}
+                      className={"h-8 px-2.5 rounded-lg text-xs border border-[var(--border-hairline)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"}
+                    >邀请</button>
+                  </div>
+                ))}
+                {inviteCandidates.length === 0 && <div className="text-xs text-[var(--text-muted)]">没有可以拉的人了</div>}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Forward */}
+      {forwardMsg && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={() => setForwardMsg(null)}>
+          <div className="w-full max-w-md max-h-[80vh] overflow-y-auto rounded-2xl bg-[var(--surface)] border border-[var(--border-hairline)] p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-sm font-semibold mb-3">转发到</h3>
+            <div className="max-h-72 overflow-y-auto">
+              {state.conversations.filter((c) => c.id !== activeConv?.id).map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  disabled={busyAction}
+                  onClick={() => void doForward(c.id)}
+                  className="w-full text-left px-2.5 py-2 rounded-lg text-xs hover:bg-[var(--surface-elevated)] disabled:opacity-40"
+                >{c.title}<span className="ml-2 text-[var(--text-muted)]">{c.type === 'group' ? '群' : '私聊'}</span></button>
+              ))}
+            </div>
+            <button type="button" onClick={() => setForwardMsg(null)} className={"h-8 px-2.5 rounded-lg text-xs border border-[var(--border-hairline)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40" + " mt-3"}>取消</button>
+          </div>
+        </div>
+      )}
+
+      {/* Report */}
+      {reportMsg && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={() => setReportMsg(null)}>
+          <div className="w-full max-w-md max-h-[80vh] overflow-y-auto rounded-2xl bg-[var(--surface)] border border-[var(--border-hairline)] p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-sm font-semibold mb-2">举报这条</h3>
+            <p className="text-xs text-[var(--text-muted)] mb-2 line-clamp-3">{reportMsg.content}</p>
+            <textarea value={reportReason} onChange={(e) => setReportReason(e.target.value)} rows={3} placeholder="它哪里不对？冒犯、违法、还是别的问题" className="w-full rounded-xl bg-[var(--surface-elevated)] border border-[var(--border-hairline)] p-2.5 text-xs resize-none outline-none" />
+            <div className="flex gap-2 mt-3">
+              <button type="button" disabled={busyAction || reportReason.trim().length === 0} onClick={() => void doReport()} className={"h-9 px-3 rounded-lg text-xs font-medium bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] disabled:opacity-40"}>提交举报</button>
+              <button type="button" onClick={() => setReportMsg(null)} className={"h-8 px-2.5 rounded-lg text-xs border border-[var(--border-hairline)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"}>取消</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Schedule */}
+      {schedOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={() => setSchedOpen(false)}>
+          <div className="w-full max-w-md max-h-[80vh] overflow-y-auto rounded-2xl bg-[var(--surface)] border border-[var(--border-hairline)] p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-sm font-semibold mb-2">定时发送</h3>
+            <input type="datetime-local" value={schedAt} onChange={(e) => setSchedAt(e.target.value)} className="w-full h-9 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-2.5 text-xs outline-none" />
+            <textarea value={schedText} onChange={(e) => setSchedText(e.target.value)} rows={3} placeholder="到时候替我说这句" className="w-full mt-2 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border-hairline)] p-2.5 text-xs resize-none outline-none" />
+            <div className="text-[11px] text-[var(--text-muted)] mt-1">至少 30 秒后，最远 30 天；一个会话最多攒 20 条</div>
+            <div className="flex gap-2 mt-3">
+              <button type="button" disabled={busyAction || schedText.trim().length === 0} onClick={() => void doSchedule()} className={"h-9 px-3 rounded-lg text-xs font-medium bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] disabled:opacity-40"}>排上</button>
+              <button type="button" onClick={() => setSchedOpen(false)} className={"h-8 px-2.5 rounded-lg text-xs border border-[var(--border-hairline)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"}>取消</button>
+            </div>
+          </div>
         </div>
       )}
 

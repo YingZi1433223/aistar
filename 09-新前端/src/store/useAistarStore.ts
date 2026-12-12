@@ -580,7 +580,12 @@ export function AistarProvider({
           case 'ADD_MESSAGE': {
             const msg = action.message;
             if (msg.senderType !== 'human' || msg.id.startsWith('sys-')) return;
-            await api('/api/send', { convId: action.conversationId, text: msg.content });
+            await api('/api/send', {
+  convId: action.conversationId,
+  text: msg.content,
+  kind: msg.kind,
+  media: msg.media ? { id: msg.media.id } : undefined,
+});
             return;
           }
           case 'TOGGLE_PIN': {

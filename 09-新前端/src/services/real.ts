@@ -152,6 +152,19 @@ export function wsRawSend(payload: Record<string, unknown>) {
   void payload;
 }
 
+export async function uploadBlob(
+  blob: Blob,
+  meta: { name?: string; w?: number; h?: number; dur?: number } = {},
+): Promise<{ id: string; mime: string; bytes: number }> {
+  const data = await new Promise<string>((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onerror = () => reject(new Error('读不到这个文件'));
+    fr.onload = () => resolve(String(fr.result || ''));
+    fr.readAsDataURL(blob);
+  });
+  return api('/api/upload', { mime: blob.type || '', data, name: meta.name || '', w: meta.w || 0, h: meta.h || 0, dur: meta.dur || 0 });
+}
+
 export function fileUrl(id: string): string {
   return id ? '/api/file/' + id + '?token=' + encodeURIComponent(getToken()) : '';
 }

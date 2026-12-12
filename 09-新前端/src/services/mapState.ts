@@ -72,6 +72,18 @@ export function mapMessage(srv: SrvState, convId: string, m: any): Message {
     senderType: who.type,
     ownerName: who.ownerName,
     companionId: who.type === 'ai' ? String(m.from) : undefined,
+    kind: m.kind ? String(m.kind) : undefined,
+    media: m.media
+      ? {
+          id: String(m.media.id),
+          mime: String(m.media.mime || ''),
+          bytes: Number(m.media.bytes || 0),
+          w: Number(m.media.w || 0),
+          h: Number(m.media.h || 0),
+          dur: Number(m.media.dur || 0),
+          name: m.media.name ? String(m.media.name) : undefined,
+        }
+      : undefined,
     content: label(m),
     createdAt: iso(m.ts),
     editedAt: m.editedAt ? iso(m.editedAt) : undefined,
@@ -153,6 +165,10 @@ export function mapServerState(srv: SrvState): Partial<AppState> {
     return {
       id: String(c.id),
       type: c.type === 'group' ? 'group' : 'dm',
+      adminId: c.admin ? String(c.admin) : undefined,
+      creatorId: c.creatorId ? String(c.creatorId) : undefined,
+      announceText: c.announce && c.announce.text ? String(c.announce.text) : '',
+      aiModes: c.aiMode ? { ...c.aiMode } : {},
       title: convTitle(srv, c),
       subtitle: sub.slice(0, 80),
       pinned: Boolean(pref.pin),

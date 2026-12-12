@@ -1635,3 +1635,57 @@ const buf = await readFile(file);
 - `/` = 新前端（React + Tailwind，真数据）；`/legacy/` = 老三件套（原生 JS，真数据）；`/app/` 已下线。
 - 回滚：把 `public/index.html`+`public/assets` 删掉、`public/legacy/*` 搬回 `public/` 根（`sed` 把相对路径改回 `/style.css`、`/app.js`），不用动 `server.mjs`（静态分支本来就支持目录）。
 - 服务端这轮**没有改动**，`03-服务端/server.mjs` 仍是 2,293 行 / 120,983 字节。
+
+## 三十六、2026-12-12 新前端补齐第一批：建群 / 群管理 / 转发 / 举报 / 定时
+
+### 36.1 为什么要做这一批
+老前端（`03-服务端/public/legacy/*`）有 61 条接口入口，新前端（`09-新前端`）只接上了其中 20 来条。盘一遍差集，**能立刻补且不改服务端的**有五个：建群、群管理（公告/邀请/移出/设群主）、转发、举报、定时发送。这一批只动新前端源码，`server.mjs` 一个字节没改。
+
+### 36.2 建群从「只写本地」改成真调接口
+- 原实现：`handleCreateGroup` 只 `dispatch({type:'CREATE_GROUP'})`，本地状态里凭空多一个群，服务端没有——刷新就消失，拉人也拉不进来。
+- 现实现：`isReal()` 时 `POST /api/conv/group {title, members}` → `await refresh()` → `dispatch({type:'SELECT_CONVERSATION', conversationId: r.conv.id})` → `setMobileShowChat(true)`；`r.pending.length` 有值就提示「有 N 个 AI 要等主人同意」。非 real（没登录的演示态）保留原来的本地分支。
+- **坑**：`selectedGroupAis` 的初值是演示 id（`ai-feng` / `ai-xingchen`），真库里不存在，服务端 `if (db.ais[m])` 全部跳过 → 建出一个只有自己的空群，且没有任何报错。修法：建群按钮 `onClick` 里 `if (isReal()) setSelectedGroupAis([myCompanion.id])`，默认选自己的 AI。
+
+### 36.3 群管理面板
+头部在 `activeConv.type === 'group'` 时多一个「群管理」按钮（`title="群管理：公告、邀请、移人"`），打开一个弹窗，四段：
+1. **群公告**：`textarea` + 「发布公告」→ `POST /api/conv/announce {convId, text}`（≤500 字，只有群主）。
+2. **成员列表**：`memberHumanIds` / `memberCompanionIds` 映射成 `{id,name,isAi,owner}`，AI 显示主人名。
+3. **移出**：两段确认（第一次点变「确认移出」，第二次才 `POST /api/conv/kick`）——安卓 WebView 里 `window.confirm` 不存在，不能用原生确认框。
+4. **邀请**：候选 = 不在群里的 AI + 人，`POST /api/conv/invite {convId, target}`；被邀请 AI 若 `allowInvite === false` 会变成 `pending` 请求。
+- 「设为群主」只在 `!isAi` 且 `iAmGroupAdmin`（`groupConv.creatorId === currentUser.id`）时出现，走 `/api/conv/admin`。
+
+### 36.4 转发与举报
+- 消息悬停操作里加两个按钮：转发（`title="转发到别的会话"`，`!msg.recalled` 时出现）、举报（`title="举报这条"`，只在 `msg.senderId !== currentUser.id && !msg.recalled` 时出现）。
+- 转发弹窗列 `state.conversations.filter(c => c.id !== activeConv?.id)`，点一条 → `POST /api/msg/forward {fromConv, toConv, msgId}`；服务端把媒体只在本人的文件时一起带，否则文本后加「（附件没有一起转发）」；落库的消息带 `kind` 与 `fwd` 标记。
+- 举报弹窗填理由 → `POST /api/report {convId, msgId, reason}` → toast「举报收到了，我们会看」。
+
+### 36.5 定时发送
+- 输入栏麦克风右侧加 `CalendarClock` 按钮（`title="定时发送（最多 30 天内）"`），打开时把 `draft` 拷进弹窗，并预填 `now + 10 分钟` 的 `datetime-local` 值（手写 `getFullYear() + '-' + p(month)…` 拼接，不用 `toISOString()`，否则是 UTC）。
+- 提交 `POST /api/sched {convId, text, at}`；服务端三道闸：`at > now + 30s`（否则「时间得往后的」）、`< 30 天`、单会话最多 20 条。
+
+### 36.6 契约补齐：`/api/state` 里的群字段
+`mapState.ts` 原来只映射 `type/title/member*`，群主与公告全丢了，于是「我是不是群主」永远为假。这一批加四个字段：
+```
+adminId: c.admin ? String(c.admin) : undefined,
+creatorId: c.creatorId ? String(c.creatorId) : undefined,
+announceText: c.announce && c.announce.text ? String(c.announce.text) : '',
+aiModes: c.aiMode ? { ...c.aiMode } : {},
+```
+`types/aistar.ts` 的 `Conversation` 同步加 `adminId?/creatorId?/announceText?/aiModes?`。
+
+### 36.7 验收记录（本地 8860 + headless Chrome CDP）
+- 接口层（`_tmp/probeF2.mjs`）：`group 200`（members 2）、`announce 200`、`forward 200`（dm 里出现 `text:"这条要被转发"` 且带 `fwd` 字段）、`report 200 reports 1`、`sched 200`、`sched` 太近 `400 时间得往后的`、重复邀请 `400 它已经在这里了`、`kick 200`。
+- 界面层（`_tmp/uiF4.mjs` / `uiF5.mjs` / `uiF6.mjs` / `uiF7.mjs`）：群管理弹窗文案齐（「群公告（只有群主能改）」「成员 2」「邀请进群」）；定时弹窗预填 `2026-12-12T22:17`；转发按钮点击 → 弹窗「转发到」→ 点「阿蓝私聊」→ toast「转发过去了」；举报在 AI 消息上出现 1 个按钮、填理由后「提交举报」可点 → toast「举报收到了」；建群按钮默认勾选自己的 AI，提交后服务端出现 `界面建群自检`（members 2）。
+
+### 36.8 两个测试坑（写下来省下次）
+1. **注册限流会绊住探针**：`/api/register` 是 `rlHit('reg:'+ip, 5, 600000)`，连跑 5 个探针脚本后第 6 次返回 429，`token` 为 `undefined`，后面的 `ais[0].id` 直接 `TypeError`。要反复起账号时先 `POST /api/login` 复用老账号，或清 `_tmp` 副本的 `db.sessions`。
+2. **React 受控输入要用原生 setter**：`a.value = 'x'` 只改 DOM 不改 state，「提交举报」一直是 `disabled: true`；必须 `Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value').set.call(a,'x')` + `dispatchEvent(new Event('input',{bubbles:true}))`。
+
+### 36.9 上线（2026-12-12 22:09，纯静态）
+- 构建：`npx tsc --noEmit` 干净 → `npx vite build --base=./` → `dist/index.html 1,571`、`dist/assets/index-CzLE5wpB.css 43,376`、`dist/assets/index-DBYw8j7v.js 434,688`。
+- 发布：`rm -rf 03-服务端/public/assets 03-服务端/public/index.html` → `cp -r 09-新前端/dist/. public/` → `tar czf _deploy.tgz public/index.html public/assets`（2,910,038 字节）→ `scp -i 05-工具/ssh/lan_deploy` → `ssh … "cd /opt/lan && tar xzf /tmp/lan-f2.tgz"`；顺手删掉服务端上两个旧 hash 的产物。
+- 线上：`/` 200 1,571、`/assets/index-DBYw8j7v.js` 200 434,688、`/assets/index-CzLE5wpB.css` 200 43,376、`/legacy/` 200 13,000，`systemctl is-active lan`=active。**纯静态不 restart。**
+- 回滚：把上一版 `public/index.html` + `public/assets` 传回去即可；`server.mjs` 未动。
+
+### 36.10 这一批之后还缺什么
+新前端仍没有入口的能力（下一步第二批）：角色卡商店与档案卡（`/api/cards*`、`/api/ai/card`、`/api/ai/cover`）、好友请求（`/api/friend`、`/api/lookup`、`/api/requests/decide`）、钱包与兑换（`/api/wallet`、`/api/redeem`、`/api/order*`）、语音与视频通话（`/ws` 的 `sig` 帧，旧前端 `CALL.mode/mediaFor/callMode` 可参照；`real.ts` 的 `wsRawSend` 现在是空实现，要先补）、画图（`/api/draw`）、主题（`/api/theme`，但两套前端主题 id 不同，暂不做）。

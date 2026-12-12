@@ -72,6 +72,16 @@ export interface MessageUsage {
   filteredPrivateCount?: number;
 }
 
+export interface MessageMedia {
+  id: string;
+  mime: string;
+  bytes: number;
+  w: number;
+  h: number;
+  dur: number;
+  name?: string;
+}
+
 export interface Message {
   id: string;
   conversationId: string;
@@ -80,6 +90,8 @@ export interface Message {
   senderType: 'human' | 'ai' | 'system';
   ownerName?: string;
   companionId?: string;
+  kind?: string;
+  media?: MessageMedia;
   content: string;
   createdAt: string;
   editedAt?: string;
@@ -100,6 +112,10 @@ export interface Conversation {
   memberCompanionIds: string[];
   maxMembers: number;
   unreadCount: number;
+  adminId?: string;
+  creatorId?: string;
+  announceText?: string;
+  aiModes?: Record<string, string>;
   lastActiveAt: string;
 }
 
