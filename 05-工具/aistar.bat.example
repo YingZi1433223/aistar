@@ -15,7 +15,7 @@ echo ==== %DATE% %TIME% ====>"%LOG%"
 >>"%LOG%" echo dp0=%~dp0
 
 rem  --- Configuration (ASCII only; never use ^ inside quoted URL set) ---
-set "DEFAULT_MODE=phone_web"
+set "DEFAULT_MODE=emu_web"
 rem  Real server. The Cloud Run preview URL needs an auth cookie, so it is kept
 rem  as a separate mode (aistar.bat cloud) instead of the default.
 set "WEB_URL=<your-server>"
@@ -97,6 +97,10 @@ exit /b 0
 echo ====================================================
 echo   AIStar Android Emulator - Open NEW Web UI
 echo ====================================================
+rem  Emulator Chrome does not trust the self-signed cert: force http for the in-emulator URL
+set "EMU_URL=%WEB_URL%"
+if /I "%EMU_URL:~0,8%"=="https://" set "EMU_URL=http://%EMU_URL:~8%"
+if /I "%EMU_URL:~-4%"==":80/" set "EMU_URL=%EMU_URL:~0,-4%"
 call :resolve_sdk
 if not exist "%ADB%" goto noadb
 >>"%LOG%" echo [emu_web] SDK=%SDK%
@@ -107,8 +111,12 @@ rem  Map PC localhost port into emulator so 127.0.0.1:%LOCAL_PORT% works inside 
 "%ADB%" shell wm dismiss-keyguard >>"%LOG%" 2>&1
 "%ADB%" shell input keyevent 82 >>"%LOG%" 2>&1
 echo [3/3] Opening NEW AIStar UI inside Android Emulator ...
->>"%LOG%" echo [emu_web] open "%WEB_URL%"
-"%ADB%" shell am start -a android.intent.action.VIEW -d "%WEB_URL%" >>"%LOG%" 2>&1
+>>"%LOG%" echo [emu_web] open "%EMU_URL%"
+rem  Skip Chrome first-run so the URL really opens
+"%ADB%" shell "echo '_ --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line" >>"%LOG%" 2>&1
+"%ADB%" shell am set-debug-app --persistent com.android.chrome >>"%LOG%" 2>&1
+"%ADB%" shell am force-stop com.android.chrome >>"%LOG%" 2>&1
+"%ADB%" shell am start -a android.intent.action.VIEW -d "%EMU_URL%" >>"%LOG%" 2>&1
 echo Done.
 >>"%LOG%" echo ---- end ----
 ping -n 3 127.0.0.1 >nul
@@ -193,15 +201,13 @@ if not exist "%ADB%" goto noadb
 goto launch_apk
 :noadb
 echo [x] adb.exe not found. Check SDK path: %SDK%
->>"%LOG%" echo [x] adb not found at %SDK%
-pause
-exit /b 1
+>>"%LOG%" echo [x] adb not found at %SDK% - fallback to phone window
+goto launch_phone_web
 
 :noemu
 echo [x] emulator.exe not found at %EMU%
->>"%LOG%" echo [x] emulator not found at %EMU%
-pause
-exit /b 1
+>>"%LOG%" echo [x] emulator not found at %EMU% - fallback to phone window
+goto launch_phone_web
 
 :install_fail
 echo [x] adb install failed. Check %LOG%

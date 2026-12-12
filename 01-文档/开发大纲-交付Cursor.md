@@ -1735,3 +1735,43 @@ aiModes: c.aiMode ? { ...c.aiMode } : {},
 - 发布：同第一批的 tar 三步；服务端顺手删旧 hash `index-DBYw8j7v.js`、`index-CzLE5wpB.css`。**`server.mjs` 一个字节未改（仍 121,192），纯静态不 restart。**
 - 线上：`/` 200 1,571、`/assets/index-DHoYpOEw.js` 200 464,222、`/assets/index-eEHTo1oE.css` 200 46,167、`/legacy/` 200 13,000、`/api/cards` 无 token 401，`lan` active。
 
+
+---
+
+## 三十八、2026-12-13 启动器默认改成真·安卓（一档到位）
+
+### 38.1 起因
+用户 m13785：「我不是让做成安卓启动器吗」。查证：`05-工具/aistar.bat` v2.2 三个模式里，`DEFAULT_MODE` 是 `phone_web`（Edge/Chrome `--app` 开 420×900 手机窗，里面是线上网页），只有 `emu_web` / `apk` 才真的拉起 Android 模拟器。界面上手机宽度的按钮写着「安卓启动器」，于是「安卓启动器」点开来却是浏览器窗口 —— 名不副实。
+
+### 38.2 改了什么
+- `05-工具/aistar.bat`：`set "DEFAULT_MODE=emu_web"`（原 `phone_web`）。双击/快捷方式 → `ensure_emulator`（`emulator.exe -avd test34 -gpu swiftshader_indirect -no-snapshot -no-boot-anim`）→ `adb wait-for-device` → 轮询 `sys.boot_completed`（最多 45 次 × 3s）→ `adb reverse tcp:3000` → `adb shell am start -a android.intent.action.VIEW -d "%WEB_URL%"`。
+- 兜底：`:noadb` / `:noemu` 由「`pause` + `exit /b 1`」改成 `goto launch_phone_web` —— 找不到 adb/emulator 时自动退回手机窗，不会停在黑框等按键。
+- `05-工具/aistar.bat.example`（入库模板，`43.143.76.76` 已换成 `<your-server>`）：同样两处改动（8614 → 8676 字节，CRLF 保持）。
+- `09-新前端/src/utils/launcherGenerator.ts`：`DEFAULT_LAUNCHER_CONFIG.mode` `'phone_web'` → `'emu_web'`；生成模板里的 `:noadb` / `:noemu` 同步改成回退手机窗（第 248/254 行那两段）。
+- `09-新前端/src/components/desktop/DesktopLauncherModal.tsx`：模式按钮顺序改成 `模拟器开新版 / 新版手机窗 / 本地旧 APK`（默认那档排第一），`emu_web` 的说明改成「默认就是这一档（真安卓启动器）… 找不到 adb/emulator 时会自动退回新版手机窗」。
+
+### 38.3 仍然保留的逃生口
+- `aistar.bat phone`（等价 `web`）：强制走手机窗，不想等模拟器开机时用。
+- `aistar.bat emu`：显式模拟器（现在与默认一致）。
+- `aistar.bat apk`：模拟器 + 装 `07-分发` 里的本地 APK（界面是旧编译版）。
+- 本机 SDK 与 AVD 实测存在：`C:\Users\LBH\tools\android\sdk\platform-tools\adb.exe`、`…\emulator\emulator.exe`、`C:\Users\LBH\.android\avd\test34.avd`，所以默认档不会落进兜底。
+
+### 38.4 上线
+纯前端产物变化（生成器逻辑在浏览器里）：`npx tsc --noEmit` 干净 → `npx vite build --base=./` → `dist/assets/index-IYkMfhhg.js 464,900`（css 未变，仍是 `index-eEHTo1oE.css 46,167`）→ scp `/tmp/lan-f4.tgz` → `tar xzf` 到 `/opt/lan`；线上 `/` 200 1,571、js 200 464,900、css 200 46,167，`lan` active（纯静态不 restart）。
+
+### 38.5 坑
+删旧 hash 文件时**不能顺手删掉与旧 hash 同名的新文件**：这次 css 的 hash 恰好与上一版相同（`index-eEHTo1oE.css`），`rm -f public/assets/index-DBYw8j7v.js public/assets/index-eEHTo1oE.css` 把刚解出来的新 css 也删了，页面白屏 —— 重新 `tar xzf` 才恢复。规矩：先 `ls` 新产物再决定删哪些，或干脆只删 `grep -v` 掉 index.html 里还引用的那些。
+
+
+### 38.6 真机验证（模拟器里真的打开了吗）
+用默认档跑了一遍 `aistar.bat`（后台 job），日志三段齐：`[1/3] Starting Android emulator test34` → `[2/3] Waiting for Android boot completion` → `[3/3] Opening NEW AIStar UI inside Android Emulator` → `Done.`；`adb devices` 出现 `emulator-5554 device`、`sys.boot_completed=1`。但第一次落地是 **Chrome 的「Welcome to Chrome」首启页**（`FirstRunActivity`），根本没到 AI 星球 —— 等于「启动器成功打开了浏览器，用户看到的却是欢迎语」。顺带还踩到第二个：`https://43.143.76.76:80/` 在模拟器里报 `NET::ERR_CERT_AUTHORITY_INVALID`（自签证书；桌面浏览器是手动接受过的，模拟器没接受过）。
+
+两处修好后才算通：
+- **免掉首启页**：`am start` 之前先
+  `"%ADB%" shell "echo '_ --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line"`、
+  `"%ADB%" shell am set-debug-app --persistent com.android.chrome`、
+  `"%ADB%" shell am force-stop com.android.chrome`。
+  实测 `mCurrentFocus` 从 `…firstrun.FirstRunActivity` 变成 `…ChromeTabbedActivity`。
+- **模拟器里走 http**：新增 `EMU_URL`，只在 `:launch_emu_web` 里派生 —— `https://` 前缀改写成 `http://`、结尾 `:80/` 去掉，`am start` 用 `%EMU_URL%`。桌面手机窗继续用 `%WEB_URL%`（https），不受影响。服务端 80 端口本来就 http/https 双吃，所以 http 一样能连。
+- 最终截图：模拟器 1080×2340 里 AI 星球登录页正常渲染（「AI 星球 / 你的 AI，有自己的位置 / 登录 / 注册 / 账号 / 密码」）。Chrome 顶部那条「No internet connection」是 Chrome 连不上 Google 连通性检查的横幅，页面本身已加载成功。
+- 重新构建上线：`dist/assets/index-IYkMfhhg.js 464,900`、`index-eEHTo1oE.css 46,167`（css 未变）；`/tmp/lan-f5.tgz` → `/opt/lan`；线上 `/` 200 1,571、js 200 464,900、css 200 46,167，`lan` active。本次只删旧 `index-IYkMfhhg.js`，不再动 css（38.5 那个坑的规矩）。

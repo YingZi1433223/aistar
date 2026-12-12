@@ -15,7 +15,7 @@ const MODE_DESCRIPTIONS: Record<LauncherMode, string> = {
   phone_web:
     '立即看到新版界面：双击后以 420×900 安卓手机比例独立无框窗口打开新版 AI 星球前端，无需重编 APK、无需等待模拟器开机。',
   emu_web:
-    '在你的 test34 安卓模拟器中直接打开新版界面：自动拉起模拟器 + adb reverse 端口转发 + 在模拟器内打开新版前端 URL（填本地 127.0.0.1:3000 或已公开发布的分享地址）。',
+    '默认就是这一档（真安卓启动器）：双击后自动拉起 test34 模拟器 + adb reverse 端口转发 + 在模拟器里打开新版前端 URL。找不到 adb/emulator 时会自动退回「新版手机窗」，不会卡在黑框报错。',
   apk:
     '原版 APK 模式：拉起 test34 模拟器并安装你电脑 07-分发 目录里的 .apk。注意：该模式显示的是你本地已编译的 APK 界面，只有用新版前端重新打包 APK 后才会变化。',
 };
@@ -109,8 +109,8 @@ export function DesktopLauncherModal({
               <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[var(--surface-chat)] border border-[var(--border-hairline)]">
                 {(
                   [
-                    { id: 'phone_web', label: '新版手机窗' },
                     { id: 'emu_web', label: '模拟器开新版' },
+                    { id: 'phone_web', label: '新版手机窗' },
                     { id: 'apk', label: '本地旧 APK' },
                   ] as Array<{ id: LauncherMode; label: string }>
                 ).map((m) => (
