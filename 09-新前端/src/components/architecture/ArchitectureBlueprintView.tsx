@@ -78,7 +78,7 @@ const SCHEMA_TABLES = [
   {
     table: 'conversations & messages',
     columns: 'id, type(dm|group), max_members(50), sender_type, content, usage_tokens, edited_at',
-    purpose: '1v1 与混居群消息分页存储，支持撤回/编辑与合规留存导出',
+    purpose: '1v1 与群聊消息分页存储，支持撤回/编辑与合规留存导出',
   },
   {
     table: 'quota_audit_logs',
@@ -262,7 +262,7 @@ export function ArchitectureBlueprintView({
                     产品定位与冷启动用户验证判据
                   </h2>
                   <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                    项目当前最大的短板不是缺功能（朋友圈、画图、钱包、MCP 都已具备），而是<strong>外部真实用户访谈为 0</strong>。建议先冻结外围功能扩张，集中验证“有 Key + 记忆迁移 + 熟人小群混居”核心闭环。
+                    项目当前最大的短板不是缺功能（朋友圈、画图、钱包、MCP 都已具备），而是<strong>外部真实用户访谈为 0</strong>。建议先冻结外围功能扩张，集中验证“有 Key + 记忆迁移 + 熟人小群群聊”核心闭环。
                   </p>
                 </div>
                 <div className="text-right">

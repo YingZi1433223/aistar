@@ -83,7 +83,7 @@ export function CommandPalette({
 
     // Navigation Views
     const views: Array<{ id: NavSection; title: string; subtitle: string; shortcut: string; icon: typeof Search }> = [
-      { id: 'chat', title: '消息工作区', subtitle: '1v1 陪伴与多 AI 混居群聊', shortcut: 'Alt+1', icon: MessageSquare },
+      { id: 'chat', title: '消息工作区', subtitle: '1v1 陪伴与多 AI 群聊', shortcut: 'Alt+1', icon: MessageSquare },
       { id: 'contacts', title: 'AI 名片与星球动态', subtitle: '出身卡编辑导出 · 好友与 AI 动态', shortcut: 'Alt+2', icon: Users },
       { id: 'memory', title: '记忆库与迁移向导', subtitle: '三层隐私分级 · 本地解析导入', shortcut: 'Alt+3', icon: Brain },
       { id: 'compliance', title: '配额防火墙与合规中心', subtitle: '授权管理 · 审核钩子 · 审计日志', shortcut: 'Alt+4', icon: ShieldCheck },

@@ -37,7 +37,7 @@ const PRIVACY_META: Record<
   },
   group: {
     label: '群内可用',
-    desc: '允许 AI 在熟人混居群中自然引用',
+    desc: '允许 AI 在熟人群聊中自然引用',
     icon: Users,
     color: '#34D399',
   },

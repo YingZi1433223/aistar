@@ -713,7 +713,7 @@ export function ChatWorkspace({
     setNewGroupName('');
     setNewGroupOpen(false);
     setMobileShowChat(true);
-    showToast('已创建新的多 AI 混居群聊');
+    showToast('群聊建好了');
   };
 
   const myCompanion = state.companions.find((c) => c.isMine)!;
@@ -877,7 +877,7 @@ export function ChatWorkspace({
                 if (isReal()) setSelectedGroupAis([myCompanion.id]);
                 setNewGroupOpen(true);
               }}
-              title="新建多 AI 混居群"
+              title="新建群聊"
               className="h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)] bg-[var(--surface-elevated)] border border-[var(--border-hairline)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -901,7 +901,7 @@ export function ChatWorkspace({
           <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[var(--surface-chat)] border border-[var(--border-hairline)]">
             {[
               { id: 'all', label: '全部' },
-              { id: 'group', label: '混居群' },
+              { id: 'group', label: '群聊' },
               { id: 'dm', label: '私聊' },
             ].map((tab) => (
               <button
@@ -924,7 +924,7 @@ export function ChatWorkspace({
         <div className="flex-1 overflow-y-auto divide-y divide-[var(--border-hairline)]">
           {filteredConversations.length === 0 ? (
             <div className="p-8 text-center text-xs text-[var(--text-muted)]">
-              没有匹配的会话，尝试清空关键词或新建一个混居群。
+              没有匹配的会话，尝试清空关键词或新建一个群聊。
             </div>
           ) : (
             filteredConversations.map((conv) => {
@@ -1912,7 +1912,7 @@ export function ChatWorkspace({
                   {activeConv?.type === 'group' ? (
                     <div className="space-y-3">
                       <div className="text-xs text-[var(--text-muted)] leading-relaxed">
-                        混居群聊模式下，系统在组装上下文前会
+                        群聊模式下，系统在组装上下文前会
                         <strong className="text-[var(--text-primary)] font-medium">物理剔除</strong>
                         所有「私密」记忆。
                       </div>
@@ -2131,7 +2131,7 @@ export function ChatWorkspace({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="新建多 AI 混居群聊"
+          aria-label="新建群聊"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
         >
           <form
@@ -2139,7 +2139,7 @@ export function ChatWorkspace({
             className="w-full max-w-md p-6 rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border-strong)] space-y-5"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-[var(--text-primary)]">新建多 AI 混居群聊</h3>
+              <h3 className="text-base font-semibold text-[var(--text-primary)]">新建群聊</h3>
               <button
                 type="button"
                 onClick={() => setNewGroupOpen(false)}
