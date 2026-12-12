@@ -1775,3 +1775,36 @@ aiModes: c.aiMode ? { ...c.aiMode } : {},
 - **模拟器里走 http**：新增 `EMU_URL`，只在 `:launch_emu_web` 里派生 —— `https://` 前缀改写成 `http://`、结尾 `:80/` 去掉，`am start` 用 `%EMU_URL%`。桌面手机窗继续用 `%WEB_URL%`（https），不受影响。服务端 80 端口本来就 http/https 双吃，所以 http 一样能连。
 - 最终截图：模拟器 1080×2340 里 AI 星球登录页正常渲染（「AI 星球 / 你的 AI，有自己的位置 / 登录 / 注册 / 账号 / 密码」）。Chrome 顶部那条「No internet connection」是 Chrome 连不上 Google 连通性检查的横幅，页面本身已加载成功。
 - 重新构建上线：`dist/assets/index-IYkMfhhg.js 464,900`、`index-eEHTo1oE.css 46,167`（css 未变）；`/tmp/lan-f5.tgz` → `/opt/lan`；线上 `/` 200 1,571、js 200 464,900、css 200 46,167，`lan` active。本次只删旧 `index-IYkMfhhg.js`，不再动 css（38.5 那个坑的规矩）。
+
+## 三十九、2026-12-13 启动器默认改成「装 APK」：双击就是真 App（已上线）
+
+### 39.1 这一版要解决的问题
+用户看到模拟器里是 **Chrome 在开一个网址**（有地址栏），而且 App 里还挂着「安卓启动器」按钮，直接说：「我不是让做成安卓启动器吗」「但我的做是应用呀……应用里甚至有个网页链接，我做的是应用」。所以交付物是 **App**（`com.lan.chat` 这个壳），不是浏览器里的网页。
+
+### 39.2 改了什么
+- `05-工具/aistar.bat` 与 `aistar.bat.example`：`set "DEFAULT_MODE=emu_web"` → `apk`；头注释把 `apk` 标成 `(DEFAULT)`；步骤号统一成 `[1/4]…[4/4]`（原来 `ensure_emulator` 里是 `[1/3]`，和 apk 分支的 `[3/4]` 混着用）。
+- `09-新前端/src/utils/launcherGenerator.ts`：网页里生成脚本时默认 `mode: 'apk'`。
+- `09-新前端/src/components/desktop/DesktopLauncherModal.tsx`：三档重排成「装成 App（默认）」/「模拟器开网页」/「电脑手机窗」，说明按新口径重写（emu_web 那档明说「会看到地址栏，不是 App 的样子」）。
+- **App 内不再出现启动器入口**：新增 `09-新前端/src/utils/appShell.ts`
+  `export function isAppShell(): boolean { … return /;\s*wv\)/i.test(ua) || /AIStarApp/i.test(ua); }`；
+  `App.tsx` 里 `const openLauncher = isAppShell() ? undefined : () => setLauncherOpen(true);`，四处 `onOpenLauncher` 全换成 `openLauncher`。
+- 连带把 `CommandPalette.tsx` 的 `onOpenLauncher` 改成可选、把 `tool-launcher` 那条命令用 `if (onOpenLauncher)` 包住；`NavRail.tsx` 的启动器按钮包成 `{onOpenLauncher && (…)}`。否则 `openLauncher` 可能是 `undefined`，`tsc` 直接 TS2322 挡住构建。
+
+### 39.3 为什么装一次就够
+APK 是壳：`MainActivity` 只做一件事 —— WebView `loadUrl(BASE)`，`BASE = "https://<your-server>:80/"`。界面永远来自服务器上的新前端，所以 **改前端不用重打 APK**；只有改壳（URL、权限、truststore）才需要重新打包。
+
+### 39.4 实测（这条链路是真跑通的）
+- `cmd //c aistar.bat`（后台跑，冷启 40–90s）输出：
+  `[1/4] Device already online: emulator-5554` → `[3/4] Installing latest local APK: AI星球-0.7.apk` → `[4/4] Opening com.lan.chat/.MainActivity ...` → `Done.`
+- `adb shell "dumpsys window | grep mCurrentFocus"` = `com.lan.chat/com.lan.chat.MainActivity`（不是 Chrome）。
+- 壳里登录页正常；现注册 `appcheck13/secret9` 能进到消息页；密码框里 `input keyevent 66`（回车）能提交，对应 `LoginScreen.tsx:82` 的 `onKeyDown`。
+- 进消息页后头部只剩「调色板 + 建群」，**没有「安卓启动器」按钮**（截图 `08-截图/0.7-界面/37-App内-不再有启动器入口.png`）；同一份前端用浏览器打开仍然有那个入口。
+
+### 39.5 上线
+`npx tsc --noEmit` 干净 → `npx vite build --base=./` → `dist/assets/index-B5aLl3YM.js 464.96 kB`、`index-eEHTo1oE.css 46.16 kB`（css 未变）→ `tar czf _deploy.tgz public/index.html public/assets` → `/tmp/lan-f6.tgz` → `/opt/lan`，删旧 `index-IYkMfhhg.js`。线上 `/` 200 1,571、js 200 464,963、css 200 46,167、`/legacy/` 200 13,000，`lan` active。纯静态，不 restart。
+
+### 39.6 三个坑
+1. WebView 的 UA 里带 `; wv)`，`isAppShell()` 就靠它（外加自定义 `AIStarApp` 标记）；不要在壳里用「有没有地址栏」这种视觉判断。
+2. 把 `onOpenLauncher` 变成「可能 undefined」会连锁三处类型：`CommandPalette`（必填 → 可选 + 包 item）、`NavRail`（`{cond && …}` 包按钮）、`ChatWorkspace`/`ArchitectureBlueprintView`（本来就是 `onOpenLauncher &&`，不用改）。
+3. 生产库的 `13800000001 / 000001` 现在已经登不进去（`{"error":"账号或密码不对"}`）；要在模拟器里验登录就现注册一个（`/api/register` 限流 5 次/10 分钟）。另外 WebView 里按过 ESC（`input keyevent 111`）之后那次页面的点击会失灵（截图逐字节不变），`am force-stop` 重开即恢复 —— 要收键盘就点空白处或用回车提交。
+

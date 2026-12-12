@@ -11,6 +11,7 @@ import { NavRail } from './components/layout/NavRail';
 import { MemoryVaultView } from './components/memory/MemoryVaultView';
 import { AistarProvider, useAistarStore } from './store/useAistarStore';
 import { NavSection } from './types/aistar';
+import { isAppShell } from './utils/appShell';
 
 const NAV_SHORTCUT_ORDER: NavSection[] = [
   'chat',
@@ -25,6 +26,8 @@ function AistarShell() {
   const [commandOpen, setCommandOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [launcherOpen, setLauncherOpen] = useState(false);
+  // 安卓 App 里没有「下载启动器」这回事：只有浏览器打开网页时才给这个入口
+  const openLauncher = isAppShell() ? undefined : () => setLauncherOpen(true);
 
   useEffect(() => {
     const handleGlobalKeys = (e: KeyboardEvent) => {
@@ -56,23 +59,23 @@ function AistarShell() {
       <NavRail
         onOpenCommand={() => setCommandOpen(true)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
-        onOpenLauncher={() => setLauncherOpen(true)}
+        onOpenLauncher={openLauncher}
       />
       {state.activeNav === 'chat' && (
-        <ChatWorkspace onOpenLauncher={() => setLauncherOpen(true)} />
+        <ChatWorkspace onOpenLauncher={openLauncher} />
       )}
       {state.activeNav === 'contacts' && <ContactsView />}
       {state.activeNav === 'memory' && <MemoryVaultView />}
       {state.activeNav === 'compliance' && <ComplianceView />}
       {state.activeNav === 'architecture' && (
-        <ArchitectureBlueprintView onOpenLauncher={() => setLauncherOpen(true)} />
+        <ArchitectureBlueprintView onOpenLauncher={openLauncher} />
       )}
       <CommandPalette
         open={commandOpen}
         onClose={() => setCommandOpen(false)}
         shortcutsOpen={shortcutsOpen}
         onCloseShortcuts={() => setShortcutsOpen(false)}
-        onOpenLauncher={() => setLauncherOpen(true)}
+        onOpenLauncher={openLauncher}
       />
       <DesktopLauncherModal open={launcherOpen} onClose={() => setLauncherOpen(false)} />
     </div>

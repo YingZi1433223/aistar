@@ -223,14 +223,16 @@ export function NavRail({
               {expanded && <span className="whitespace-nowrap">外观</span>}
             </button>
 
-            <button
-              type="button"
-              onClick={onOpenLauncher}
-              title="下载更新 Windows 桌面启动器 (aistar.bat)"
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] shrink-0"
-            >
-              <Monitor className="w-4 h-4" />
-            </button>
+            {onOpenLauncher && (
+              <button
+                type="button"
+                onClick={onOpenLauncher}
+                title="下载更新 Windows 桌面启动器 (aistar.bat)"
+                className="w-9 h-9 rounded-xl flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] shrink-0"
+              >
+                <Monitor className="w-4 h-4" />
+              </button>
+            )}
 
             <button
               type="button"

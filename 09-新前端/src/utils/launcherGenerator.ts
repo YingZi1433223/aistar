@@ -29,7 +29,7 @@ export function getDefaultWebUrl(): string {
 }
 
 export const DEFAULT_LAUNCHER_CONFIG: LauncherConfig = {
-  mode: 'emu_web',
+  mode: 'apk',
   webUrl: getDefaultWebUrl(),
   localPort: '3000',
   sdkPath: 'C:\\Users\\LBH\\tools\\android\\sdk',

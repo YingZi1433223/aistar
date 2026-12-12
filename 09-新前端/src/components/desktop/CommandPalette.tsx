@@ -47,7 +47,7 @@ export function CommandPalette({
   onClose: () => void;
   shortcutsOpen: boolean;
   onCloseShortcuts: () => void;
-  onOpenLauncher: () => void;
+  onOpenLauncher?: () => void;
 }) {
   const { state, dispatch } = useAistarStore();
   const [query, setQuery] = useState('');
@@ -104,17 +104,19 @@ export function CommandPalette({
       });
     }
 
-    items.push({
-      id: 'tool-launcher',
-      group: '桌面工具',
-      title: '更新 Windows 桌面启动器（aistar.bat v2.0）',
-      subtitle: '配置桌面独立窗口 / 安卓模拟器启动脚本并一键下载',
-      icon: Monitor,
-      action: () => {
-        onClose();
-        onOpenLauncher();
-      },
-    });
+    if (onOpenLauncher) {
+      items.push({
+        id: 'tool-launcher',
+        group: '桌面工具',
+        title: '更新 Windows 桌面启动器（aistar.bat v2.2）',
+        subtitle: '配置真 App / 模拟器 / 手机窗启动脚本并一键下载',
+        icon: Monitor,
+        action: () => {
+          onClose();
+          onOpenLauncher();
+        },
+      });
+    }
 
     // Themes
     for (const preset of THEME_PRESETS) {

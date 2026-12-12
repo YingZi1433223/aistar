@@ -12,12 +12,12 @@ import {
 } from '../../utils/launcherGenerator';
 
 const MODE_DESCRIPTIONS: Record<LauncherMode, string> = {
-  phone_web:
-    '立即看到新版界面：双击后以 420×900 安卓手机比例独立无框窗口打开新版 AI 星球前端，无需重编 APK、无需等待模拟器开机。',
-  emu_web:
-    '默认就是这一档（真安卓启动器）：双击后自动拉起 test34 模拟器 + adb reverse 端口转发 + 在模拟器里打开新版前端 URL。找不到 adb/emulator 时会自动退回「新版手机窗」，不会卡在黑框报错。',
   apk:
-    '原版 APK 模式：拉起 test34 模拟器并安装你电脑 07-分发 目录里的 .apk。注意：该模式显示的是你本地已编译的 APK 界面，只有用新版前端重新打包 APK 后才会变化。',
+    '默认就是这一档（真 App）：起 test34 模拟器 → 装 ..\\07-分发 里最新的 AI星球-0.7.apk → 直接打开 com.lan.chat，全屏、没有地址栏、有图标和通知权限。界面内容来自服务器上的新版前端，所以装一次就一直是最新的。',
+  emu_web:
+    '退一档的调试模式：只起模拟器，用模拟器里的 Chrome 打开网页。会看到地址栏，不是 App 的样子，排查网页问题时才用。',
+  phone_web:
+    '在电脑上开一个 420×900 的手机比例窗口（Edge/Chrome --app），不碰模拟器。最快要看界面时用。',
 };
 
 export function DesktopLauncherModal({
@@ -109,9 +109,9 @@ export function DesktopLauncherModal({
               <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[var(--surface-chat)] border border-[var(--border-hairline)]">
                 {(
                   [
-                    { id: 'emu_web', label: '模拟器开新版' },
-                    { id: 'phone_web', label: '新版手机窗' },
-                    { id: 'apk', label: '本地旧 APK' },
+                    { id: 'apk', label: '装成 App（默认）' },
+                    { id: 'emu_web', label: '模拟器开网页' },
+                    { id: 'phone_web', label: '电脑手机窗' },
                   ] as Array<{ id: LauncherMode; label: string }>
                 ).map((m) => (
                   <button

@@ -3,19 +3,19 @@ setlocal EnableExtensions
 rem ---------------------------------------------------------------------------
 rem  AIStar Launcher v2.2 (Pure ASCII + CRLF for Windows CP936/GBK)
 rem  Modes:
+rem    apk       : (DEFAULT) Start Android Emulator + install local 07-* APK + open app
 rem    phone_web : Open NEW UI in an Android-phone-sized standalone window
 rem    emu_web   : Start Android Emulator + adb reverse + open NEW UI inside it
-rem    apk       : Start Android Emulator + install local 07-* APK + open app
 rem  CLI override: aistar.bat phone | aistar.bat emu | aistar.bat apk
 rem  Audit log: %TEMP%\aistar.log
-rem  Modes: (default) phone window on the real server | emu | apk | cloud | reset
+rem  Modes: (default) apk (real app in emulator) | phone window | emu web | cloud | reset
 rem ---------------------------------------------------------------------------
 set "LOG=%TEMP%\aistar.log"
 echo ==== %DATE% %TIME% ====>"%LOG%"
 >>"%LOG%" echo dp0=%~dp0
 
 rem  --- Configuration (ASCII only; never use ^ inside quoted URL set) ---
-set "DEFAULT_MODE=emu_web"
+set "DEFAULT_MODE=apk"
 rem  Real server. The Cloud Run preview URL needs an auth cookie, so it is kept
 rem  as a separate mode (aistar.bat cloud) instead of the default.
 set "WEB_URL=<your-server>"
@@ -69,16 +69,16 @@ for /f "skip=1 tokens=1,2" %%a in ('"%ADB%" devices') do (
   if "%%b"=="device" if not defined ONLINE set "ONLINE=%%a"
 )
 if defined ONLINE (
-  echo [1/3] Device already online: %ONLINE%
+  echo [1/4] Device already online: %ONLINE%
   >>"%LOG%" echo [emu] online=%ONLINE%
   exit /b 0
 )
 if not exist "%EMU%" exit /b 2
-echo [1/3] Starting Android emulator %AVD% ...
+echo [1/4] Starting Android emulator %AVD% ...
 >>"%LOG%" echo [emu] starting %AVD%
 start "" "%EMU%" -avd "%AVD%" -gpu swiftshader_indirect -no-snapshot -no-boot-anim
 "%ADB%" wait-for-device
-echo [2/3] Waiting for Android boot completion ...
+echo [2/4] Waiting for Android boot completion ...
 set /a TRIES=0
 :wait_boot_loop
 set "BOOT="
@@ -110,7 +110,7 @@ rem  Map PC localhost port into emulator so 127.0.0.1:%LOCAL_PORT% works inside 
 "%ADB%" reverse tcp:%LOCAL_PORT% tcp:%LOCAL_PORT% >>"%LOG%" 2>&1
 "%ADB%" shell wm dismiss-keyguard >>"%LOG%" 2>&1
 "%ADB%" shell input keyevent 82 >>"%LOG%" 2>&1
-echo [3/3] Opening NEW AIStar UI inside Android Emulator ...
+echo [3/4] Opening NEW AIStar UI inside Android Emulator ...
 >>"%LOG%" echo [emu_web] open "%EMU_URL%"
 rem  Skip Chrome first-run so the URL really opens
 "%ADB%" shell "echo '_ --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line" >>"%LOG%" 2>&1
