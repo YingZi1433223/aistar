@@ -30,6 +30,8 @@ st.json
 
 # 安卓编译产物（含烧进 class/dex 的地址）
 04-安卓/build/
+04-安卓/out/*.apk
+04-安卓/out/*.idsig
 
 # 本机启动器（含真实服务器地址与 SDK 路径），仓库存 .example 模板
 05-工具/aistar.bat

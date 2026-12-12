@@ -420,8 +420,10 @@ function reducer(state: AppState, action: Action): AppState {
       };
 
     case 'HYDRATE':
-      // 真后端整份替换；只保留本地视图状态（主题、当前分区）。
-      return { ...action.patch, theme: state.theme, activeNav: state.activeNav } as AppState;
+      // 真后端整份替换；本地视图状态（主题、当前分区）保留。
+      // 先用旧 state 兜底：mapServerState 不产出的字段（validationChecklist 等）不能变成 undefined，
+      // 否则点「架构」会因为 undefined.filter 崩掉整页（表现为整块黑屏）。
+      return { ...state, ...action.patch, theme: state.theme, activeNav: state.activeNav } as AppState;
 
     case 'UPSERT_MESSAGE': {
       const list = state.messages[action.conversationId] || [];

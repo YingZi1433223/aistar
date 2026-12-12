@@ -4,20 +4,67 @@
 export const TOKEN_KEY = 'aistar_token';
 export const NAME_KEY = 'aistar_name';
 
+// 安卓壳（04-安卓 的 MainActivity）会注入 window.AIStarNative，把登录态再存一份到原生
+// SharedPreferences。WebView 的 localStorage 在进程被杀时偶尔没落盘（实测重启后 token 变空，
+// 于是每次开 App 都要重登），所以两份一起写、读的时候互相兜底。
+type NativeAuth = {
+  getToken(): string;
+  getName(): string;
+  saveAuth(token: string, name: string): void;
+  clearAuth(): void;
+};
+
+function nativeAuth(): NativeAuth | null {
+  const w = window as unknown as { AIStarNative?: NativeAuth };
+  return w && w.AIStarNative ? w.AIStarNative : null;
+}
+
 export function getToken(): string {
   try {
-    return localStorage.getItem(TOKEN_KEY) || '';
+    const v = localStorage.getItem(TOKEN_KEY) || '';
+    if (v) return v;
   } catch {
-    return '';
+    // ignore
   }
+  try {
+    const b = nativeAuth();
+    const v = b ? String(b.getToken() || '') : '';
+    if (v) {
+      try {
+        localStorage.setItem(TOKEN_KEY, v);
+      } catch {
+        // ignore
+      }
+      return v;
+    }
+  } catch {
+    // ignore
+  }
+  return '';
 }
 
 export function getName(): string {
   try {
-    return localStorage.getItem(NAME_KEY) || '';
+    const v = localStorage.getItem(NAME_KEY) || '';
+    if (v) return v;
   } catch {
-    return '';
+    // ignore
   }
+  try {
+    const b = nativeAuth();
+    const v = b ? String(b.getName() || '') : '';
+    if (v) {
+      try {
+        localStorage.setItem(NAME_KEY, v);
+      } catch {
+        // ignore
+      }
+      return v;
+    }
+  } catch {
+    // ignore
+  }
+  return '';
 }
 
 export function setAuth(token: string, name: string) {
@@ -27,12 +74,24 @@ export function setAuth(token: string, name: string) {
   } catch {
     // ignore
   }
+  try {
+    const b = nativeAuth();
+    if (b) b.saveAuth(token, name);
+  } catch {
+    // ignore
+  }
 }
 
 export function clearAuth() {
   try {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(NAME_KEY);
+  } catch {
+    // ignore
+  }
+  try {
+    const b = nativeAuth();
+    if (b) b.clearAuth();
   } catch {
     // ignore
   }

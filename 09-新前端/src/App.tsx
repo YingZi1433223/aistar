@@ -3,6 +3,7 @@ import { LoginScreen } from './components/auth/LoginScreen';
 import { isReal } from './services/real';
 import { ArchitectureBlueprintView } from './components/architecture/ArchitectureBlueprintView';
 import { ChatWorkspace } from './components/chat/ChatWorkspace';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ComplianceView } from './components/compliance/ComplianceView';
 import { ContactsView } from './components/contacts/ContactsView';
 import { CommandPalette } from './components/desktop/CommandPalette';
@@ -87,7 +88,9 @@ export default function App() {
   if (!authed) return <LoginScreen onDone={() => setAuthed(true)} />;
   return (
     <AistarProvider onLogout={() => setAuthed(false)}>
-      <AistarShell />
+      <ErrorBoundary>
+        <AistarShell />
+      </ErrorBoundary>
     </AistarProvider>
   );
 }

@@ -52,6 +52,9 @@ public class MainActivity extends Activity {
     WebSettings s = wv.getSettings();
     s.setJavaScriptEnabled(true);
     s.setDomStorageEnabled(true);
+    s.setDatabaseEnabled(true);
+    android.webkit.CookieManager.getInstance().setAcceptCookie(true);
+    android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true);
     s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     s.setSupportZoom(false);
     s.setBuiltInZoomControls(false);
@@ -106,6 +109,9 @@ public class MainActivity extends Activity {
 
     root.addView(wv, new FrameLayout.LayoutParams(-1, -1));
     setContentView(root);
+    // 登录态双保险：页面写 localStorage 之外，还让原生把它存进 SharedPreferences。
+    // WebView 的 localStorage 在进程被杀时偶尔没落盘（实测重启后 token 变空），这份拷贝让「一个月内不用重登」真的成立。
+    wv.addJavascriptInterface(new AuthBridge(), "AIStarNative");
     wv.loadUrl(startUrl(getIntent()));
   }
 
@@ -122,13 +128,28 @@ public class MainActivity extends Activity {
     super.onPause();
   }
 
+  private android.content.SharedPreferences authPrefs() {
+    return getSharedPreferences("aistar_auth", MODE_PRIVATE);
+  }
+
+  // 页面通过 window.AIStarNative.* 调进来；只有这几个方法对外暴露。
+  public class AuthBridge {
+    @android.webkit.JavascriptInterface public String getToken() { return authPrefs().getString("token", ""); }
+    @android.webkit.JavascriptInterface public String getName() { return authPrefs().getString("name", ""); }
+    @android.webkit.JavascriptInterface public void saveAuth(String token, String name) {
+      authPrefs().edit().putString("token", token == null ? "" : token).putString("name", name == null ? "" : name).apply();
+    }
+    @android.webkit.JavascriptInterface public void clearAuth() { authPrefs().edit().remove("token").remove("name").apply(); }
+  }
+
   // 把页面里的 token 同步给前台服务：有 token 就确保服务在跑，没 token（退出登录）就停掉
   private void syncPush() {
     if (wv == null) return;
-    wv.evaluateJavascript("(function(){try{return localStorage.getItem('aistar.tok')||''}catch(e){return ''}})()", new ValueCallback<String>() {
+    wv.evaluateJavascript("(function(){try{return localStorage.getItem('aistar_token')||localStorage.getItem('aistar.tok')||''}catch(e){return ''}})()", new ValueCallback<String>() {
       @Override public void onReceiveValue(String v) {
         String tok = v == null ? "" : v.replace("\"", "").trim();
         if (tok.equals("null")) tok = "";
+        if (tok.isEmpty()) tok = authPrefs().getString("token", "");
         if (tok.isEmpty()) {
           if (!pushToken.isEmpty()) { stopService(new Intent(MainActivity.this, PushService.class)); pushToken = ""; }
           return;

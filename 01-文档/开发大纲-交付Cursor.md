@@ -1808,3 +1808,36 @@ APK 是壳：`MainActivity` 只做一件事 —— WebView `loadUrl(BASE)`，`BA
 2. 把 `onOpenLauncher` 变成「可能 undefined」会连锁三处类型：`CommandPalette`（必填 → 可选 + 包 item）、`NavRail`（`{cond && …}` 包按钮）、`ChatWorkspace`/`ArchitectureBlueprintView`（本来就是 `onOpenLauncher &&`，不用改）。
 3. 生产库的 `13800000001 / 000001` 现在已经登不进去（`{"error":"账号或密码不对"}`）；要在模拟器里验登录就现注册一个（`/api/register` 限流 5 次/10 分钟）。另外 WebView 里按过 ESC（`input keyevent 111`）之后那次页面的点击会失灵（截图逐字节不变），`am force-stop` 重开即恢复 —— 要收键盘就点空白处或用回车提交。
 
+
+## 四十、2026-12-13 修「每次开 App 都要重登」+「点架构整块黑屏」（已上线）
+
+### 40.1 用户报的两件事
+- 用户原话（m14179）：「架构一点开始这样的。修改每次开启都要登录的问题，同一账号一个月内开启应用都不用重登，超过一个月未登录则要重新登录」，附一张模拟器整块黑的截图。
+- 需求口径：同一账号 30 天内有开过就不用再登；超过 30 天没登录才要求重新登录。
+
+### 40.2 黑屏的真因：HYDRATE 把 validationChecklist 冲掉
+- `store/useAistarStore.ts` 的 HYDRATE 原来是 `return { ...action.patch, theme, activeNav } as AppState;` —— 整份替换。
+- `services/mapState.ts` 不产出 `validationChecklist`，于是第一次 `/api/state` 成功后 `state.validationChecklist === undefined`；
+- 点「架构」→ `ArchitectureBlueprintView.tsx:98` 的 `state.validationChecklist.filter(...)` 抛 TypeError → React 卸载整棵树 → 整块黑（安卓 WebView 里连报错都看不到）。
+- 修法：`return { ...state, ...action.patch, theme: state.theme, activeNav: state.activeNav }`，用旧 state 兜住 patch 里没有的字段。
+- 另加 `src/components/common/ErrorBoundary.tsx`（错误边界：显示「这个页面出了点问题」+ 错误文本 + 「重新打开」按钮），并在 `App.tsx` 里包住 `<AistarShell />`，以后单页崩了不会带黑全屏。
+
+### 40.3 每次都要登录的真因：WebView 的 localStorage 没落盘
+- 设备实测（发布包关着远程调试，只能靠 `evaluateJavascript` + `Log.i` 取证）：页面 origin 是 `https://43.143.76.76:80`，`localStorage.length` 只有 1（就 `aistar_frontend_v2_state`），`localStorage.getItem('aistar_token')` 为 null；同一时刻 `curl -H "authorization: Bearer <刚存的 token>" /api/state` 返回 200 —— 服务端认这个 token，是客户端读不到。
+- 而 `app_webview/Default/Local Storage/leveldb` 里确实写进过 `aistar_token`；`am force-stop` 之后重启就读不到了（进程被杀时没 flush）。
+- 前端 `refresh()` 拿到 401 会 `clearAuth()`，于是"永久"落到登录页 —— 每次开都要重登。
+- 修法（双保险）：安卓壳注入 JS 桥 `window.AIStarNative`（`MainActivity.AuthBridge`：`getToken/getName/saveAuth/clearAuth`，落到 `SharedPreferences` 文件 `aistar_auth`），`services/real.ts` 的 `getToken/getName/setAuth/clearAuth` 同时读写两份：localStorage 优先，读不到就回落原生并回写 localStorage。
+- 顺带修好 `syncPush()` 读的键名：原来读 `aistar.tok`（老前端的键），新前端是 `aistar_token` —— 前台推送服务因此从来没起来过；现在两个都读，还读不到就用原生那份。
+
+### 40.4 服务端不用改
+- `03-服务端/server.mjs:50` `SESSION_TTL_DAYS` 默认 30 天，`sessGet()` 每次校验都把 `ts` 刷成当前时间 —— 本来就是"30 天不活动才过期"的滑动窗口，符合用户口径。`server.mjs` 一个字节没改。
+
+### 40.5 实测（模拟器 test34，APK 0.8 / versionCode 14）
+- 登录 `persist01` → `adb shell cat /data/data/com.lan.chat/shared_prefs/aistar_auth.xml` 出现 `token=0cca1bfb-…`、`name=persist01`；
+- `am force-stop com.lan.chat` → `am start -n com.lan.chat/.MainActivity` → 直接进消息列表，**没有再要求登录**（`08-截图/0.7-界面/38-App-免登录重启.png`）；
+- 点「架构」→ 正常渲染「aistar 架构重构与产品评估」与对照表（`08-截图/0.7-界面/39-App-架构不黑屏.png`），不再黑屏。
+
+### 40.6 上线与产物
+- 前端：`npx tsc --noEmit` 干净 → `npx vite build --base=./` → `dist/index.html 1.57 kB`、`dist/assets/index-BZHcQNqq.css 47,483`、`dist/assets/index-B6rPHApN.js 466,076`；scp `/tmp/lan-f7.tgz` 到 `/opt/lan` 解开，删旧 `index-eEHTo1oE.css` / `index-B5aLl3YM.js`；线上 `/` 200、两个 assets 200、`/legacy/` 200（纯静态，不 restart）。
+- APK：`bash 05-工具/build-apk.sh 0.8 14`（构建时把 `<your-server>` 临时替换成真实地址，仓库里保持占位符）→ `07-分发/AI星球-0.8.apk` 与 `04-安卓/out/AI星球-0.8.apk` 都是 **333,237 字节**，签名证书 SHA-256 `2d761767…c8320f`（与 0.7 同证书，能覆盖安装）。
+- 四个坑：① 这台机器的 git-bash 里没有 `sha256sum`，算哈希用 `certutil -hashfile` 或 PowerShell `Get-FileHash`；② 发布包 `WebView.setWebContentsDebuggingEnabled(false)`，取证只能靠 `evaluateJavascript` + `Log.i`（`logcat -d -s AIStar`）；③ `versionCode` 必须递增，否则 `INSTALL_FAILED_VERSION_DOWNGRADE`（脚本第二个参数）；④ 改完 `MainActivity` 必须重打 APK，只发前端不会生效。
