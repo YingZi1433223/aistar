@@ -1,14 +1,15 @@
 @echo off
 setlocal EnableExtensions
 rem ---------------------------------------------------------------------------
-rem  AIStar Launcher v2.2 (Pure ASCII + CRLF for Windows CP936/GBK)
+rem  AIStar Launcher v2.3 (Pure ASCII + CRLF for Windows CP936/GBK)
 rem  Modes:
 rem    apk       : (DEFAULT) Start Android Emulator + install local 07-* APK + open app
-rem    phone_web : Open NEW UI in an Android-phone-sized standalone window
-rem    emu_web   : Start Android Emulator + adb reverse + open NEW UI inside it
-rem  CLI override: aistar.bat phone | aistar.bat emu | aistar.bat apk
-rem  Audit log: %TEMP%\aistar.log
-rem  Modes: (default) apk (real app in emulator) | phone window | emu web | cloud | reset
+rem    phone_web : Open real server UI in a DPI-safe Android-phone window
+rem    emu_web   : Start Android Emulator + adb reverse + open Web UI inside it
+rem    cloud     : Open Cloud Run preview window (uses your browser Google cookie)
+rem    reset     : Boot emulator + clear app WebView/login cache + relaunch APK
+rem  CLI override: aistar.bat apk | phone | web | emu | cloud | reset
+rem  Audit log   : %TEMP%\aistar.log
 rem ---------------------------------------------------------------------------
 set "LOG=%TEMP%\aistar.log"
 echo ==== %DATE% %TIME% ====>"%LOG%"
@@ -16,17 +17,19 @@ echo ==== %DATE% %TIME% ====>"%LOG%"
 
 rem  --- Configuration (ASCII only; never use ^ inside quoted URL set) ---
 set "DEFAULT_MODE=apk"
-rem  Real server. The Cloud Run preview URL needs an auth cookie, so it is kept
-rem  as a separate mode (aistar.bat cloud) instead of the default.
-set "WEB_URL=<your-server>"
+rem  Real server (clean http on port 80; avoids https://...:80 mismatch).
+set "WEB_URL=http://<your-server>/"
 set "CLOUD_URL=https://ais-dev-3qgrf4ftiqtyjysymxe4ix-617545070142.asia-northeast1.run.app"
 set "LOCAL_PORT=3000"
+rem  DPI-safe window size/position so 1080p 125%-150% laptops never clip off-screen.
+set "WIN_SIZE=396,740"
+set "WIN_POS=80,24"
 set "SDK=C:\Users\LBH\tools\android\sdk"
 set "AVD=test34"
 set "PKG=com.lan.chat"
 set "URL=aistar://open?name="
 
-rem  CLI override: aistar.bat phone | aistar.bat emu | aistar.bat apk
+rem  CLI override: aistar.bat apk | phone | web | emu | cloud | reset
 if /I "%~1"=="phone" goto launch_phone_web
 if /I "%~1"=="web" goto launch_phone_web
 if /I "%~1"=="emu" goto launch_emu_web
@@ -35,24 +38,47 @@ if /I "%~1"=="cloud" goto launch_cloud
 if /I "%~1"=="reset" goto launch_reset
 if /I "%DEFAULT_MODE%"=="phone_web" goto launch_phone_web
 if /I "%DEFAULT_MODE%"=="emu_web" goto launch_emu_web
+if /I "%DEFAULT_MODE%"=="cloud" goto launch_cloud
+if /I "%DEFAULT_MODE%"=="reset" goto launch_reset
 goto launch_apk
 
-:launch_phone_web
-echo [AIStar] Opening NEW AIStar UI in Android-phone window (420x900) ...
->>"%LOG%" echo [phone_web] open "%WEB_URL%"
+:open_app_window
+set "TARGET_URL=%~1"
+set "MODE_TAG=%~2"
+set "PREFER=%~3"
 set "BROWSER="
-if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" set "BROWSER=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
-if not defined BROWSER if exist "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" set "BROWSER=%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"
-if not defined BROWSER if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" set "BROWSER=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
-if not defined BROWSER if exist "%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe" set "BROWSER=%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"
-if defined BROWSER (
-  >>"%LOG%" echo [phone_web] browser="%BROWSER%"
-  start "" "%BROWSER%" --app="%WEB_URL%" --window-size=420,900
+if /I "%PREFER%"=="chrome" (
+  if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" set "BROWSER=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
+  if not defined BROWSER if exist "%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe" set "BROWSER=%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"
+  if not defined BROWSER if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" set "BROWSER=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
+  if not defined BROWSER if exist "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" set "BROWSER=%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"
 ) else (
-  >>"%LOG%" echo [phone_web] fallback to system browser
-  start "" "%WEB_URL%"
+  if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" set "BROWSER=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
+  if not defined BROWSER if exist "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" set "BROWSER=%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"
+  if not defined BROWSER if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" set "BROWSER=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
+  if not defined BROWSER if exist "%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe" set "BROWSER=%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"
 )
+if defined BROWSER (
+  >>"%LOG%" echo [%MODE_TAG%] browser="%BROWSER%" size=%WIN_SIZE% pos=%WIN_POS%
+  start "" "%BROWSER%" --app="%TARGET_URL%" --window-size=%WIN_SIZE% --window-position=%WIN_POS%
+) else (
+  >>"%LOG%" echo [%MODE_TAG%] fallback to system browser
+  start "" "%TARGET_URL%"
+)
+exit /b 0
+
+:launch_phone_web
+echo [AIStar] Opening AIStar Web UI in Android-phone window (%WIN_SIZE%) ...
+>>"%LOG%" echo [phone_web] open "%WEB_URL%"
+call :open_app_window "%WEB_URL%" "phone_web" "edge"
 >>"%LOG%" echo [phone_web] done
+exit /b 0
+
+:launch_cloud
+echo [AIStar] Opening CLOUD preview window (%WIN_SIZE%; uses browser Google cookie) ...
+>>"%LOG%" echo [cloud] open "%CLOUD_URL%"
+call :open_app_window "%CLOUD_URL%" "cloud" "chrome"
+>>"%LOG%" echo [cloud] done
 exit /b 0
 
 :resolve_sdk
@@ -69,16 +95,16 @@ for /f "skip=1 tokens=1,2" %%a in ('"%ADB%" devices') do (
   if "%%b"=="device" if not defined ONLINE set "ONLINE=%%a"
 )
 if defined ONLINE (
-  echo [1/4] Device already online: %ONLINE%
+  echo [EMU] Device already online: %ONLINE%
   >>"%LOG%" echo [emu] online=%ONLINE%
   exit /b 0
 )
 if not exist "%EMU%" exit /b 2
-echo [1/4] Starting Android emulator %AVD% ...
+echo [EMU] Starting Android emulator %AVD% ...
 >>"%LOG%" echo [emu] starting %AVD%
 start "" "%EMU%" -avd "%AVD%" -gpu swiftshader_indirect -no-snapshot -no-boot-anim
 "%ADB%" wait-for-device
-echo [2/4] Waiting for Android boot completion ...
+echo [EMU] Waiting for Android boot completion ...
 set /a TRIES=0
 :wait_boot_loop
 set "BOOT="
@@ -95,12 +121,11 @@ exit /b 0
 
 :launch_emu_web
 echo ====================================================
-echo   AIStar Android Emulator - Open NEW Web UI
+echo   AIStar Android Emulator - Open Web UI
 echo ====================================================
-rem  Emulator Chrome does not trust the self-signed cert: force http for the in-emulator URL
 set "EMU_URL=%WEB_URL%"
 if /I "%EMU_URL:~0,8%"=="https://" set "EMU_URL=http://%EMU_URL:~8%"
-if /I "%EMU_URL:~-4%"==":80/" set "EMU_URL=%EMU_URL:~0,-4%"
+if /I "%EMU_URL:~-4%"==":80/" set "EMU_URL=%EMU_URL:~0,-4%/"
 call :resolve_sdk
 if not exist "%ADB%" goto noadb
 >>"%LOG%" echo [emu_web] SDK=%SDK%
@@ -110,17 +135,31 @@ rem  Map PC localhost port into emulator so 127.0.0.1:%LOCAL_PORT% works inside 
 "%ADB%" reverse tcp:%LOCAL_PORT% tcp:%LOCAL_PORT% >>"%LOG%" 2>&1
 "%ADB%" shell wm dismiss-keyguard >>"%LOG%" 2>&1
 "%ADB%" shell input keyevent 82 >>"%LOG%" 2>&1
-echo [3/4] Opening NEW AIStar UI inside Android Emulator ...
+echo [WEB] Opening AIStar UI inside Android Emulator ...
 >>"%LOG%" echo [emu_web] open "%EMU_URL%"
-rem  Skip Chrome first-run so the URL really opens
+rem  Skip Chrome first-run cleanly without leaving persistent debug lock
 "%ADB%" shell "echo '_ --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line" >>"%LOG%" 2>&1
-"%ADB%" shell am set-debug-app --persistent com.android.chrome >>"%LOG%" 2>&1
+"%ADB%" shell am set-debug-app com.android.chrome >>"%LOG%" 2>&1
 "%ADB%" shell am force-stop com.android.chrome >>"%LOG%" 2>&1
 "%ADB%" shell am start -a android.intent.action.VIEW -d "%EMU_URL%" >>"%LOG%" 2>&1
 echo Done.
 >>"%LOG%" echo ---- end ----
 ping -n 3 127.0.0.1 >nul
 exit /b 0
+
+:launch_reset
+echo ====================================================
+echo   AIStar Reset - Clear App Data & Relaunch
+echo ====================================================
+call :resolve_sdk
+if not exist "%ADB%" goto noadb
+>>"%LOG%" echo [reset] SDK=%SDK%
+call :ensure_emulator
+if errorlevel 2 goto noemu
+echo [RESET] Clearing app data (login state + WebView cache) for %PKG% ...
+>>"%LOG%" echo [reset] pm clear %PKG%
+"%ADB%" shell pm clear %PKG% >>"%LOG%" 2>&1
+goto launch_apk
 
 :launch_apk
 echo ====================================================
@@ -155,21 +194,21 @@ call :ensure_emulator
 if errorlevel 2 goto noemu
 
 if not defined APK goto skip_install
-echo [3/4] Installing latest local APK: %APKNAME%
+echo [APK] Installing latest local APK: %APKNAME%
 >>"%LOG%" echo [apk] install "%APK%"
 "%ADB%" install -r -d "%APK%" >>"%LOG%" 2>&1
 if errorlevel 1 goto install_fail
 goto after_install
 
 :skip_install
-echo [3/4] No APK in ..\07-* -- launching already-installed app.
+echo [APK] No APK in ..\07-* -- launching already-installed app.
 >>"%LOG%" echo [apk] skipped install: no apk found
 
 :after_install
 "%ADB%" shell pm grant %PKG% android.permission.POST_NOTIFICATIONS >>"%LOG%" 2>&1
 "%ADB%" shell wm dismiss-keyguard >>"%LOG%" 2>&1
 "%ADB%" shell input keyevent 82 >>"%LOG%" 2>&1
-echo [4/4] Opening %PKG%/.MainActivity ...
+echo [APK] Opening %PKG%/.MainActivity ...
 >>"%LOG%" echo [apk] open "%URL%"
 "%ADB%" shell "am start -n %PKG%/.MainActivity -d '%URL%'" >>"%LOG%" 2>&1
 if errorlevel 1 goto start_fail
@@ -178,27 +217,6 @@ echo Done.
 ping -n 3 127.0.0.1 >nul
 exit /b 0
 
-:launch_cloud
-echo Opening CLOUD preview window (needs your Google cookie) ...
->>"%LOG%" echo [cloud] open "%CLOUD_URL%"
-set "BROWSER="
-if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" set "BROWSER=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
-if not defined BROWSER if exist "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" set "BROWSER=%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"
-if not defined BROWSER if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" set "BROWSER=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
-if not defined BROWSER if exist "%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe" set "BROWSER=%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"
-if defined BROWSER (
-  start "" "%BROWSER%" --app="%CLOUD_URL%" --window-size=420,900
-) else (
-  start "" "%CLOUD_URL%"
-)
-exit /b 0
-
-:launch_reset
-echo Clearing app data (login state + WebView cache) ...
-call :resolve_sdk
-if not exist "%ADB%" goto noadb
-"%ADB%" shell pm clear %PKG% >>"%LOG%" 2>&1
-goto launch_apk
 :noadb
 echo [x] adb.exe not found. Check SDK path: %SDK%
 >>"%LOG%" echo [x] adb not found at %SDK% - fallback to phone window
