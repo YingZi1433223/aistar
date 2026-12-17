@@ -1841,3 +1841,33 @@ APK 是壳：`MainActivity` 只做一件事 —— WebView `loadUrl(BASE)`，`BA
 - 前端：`npx tsc --noEmit` 干净 → `npx vite build --base=./` → `dist/index.html 1.57 kB`、`dist/assets/index-BZHcQNqq.css 47,483`、`dist/assets/index-B6rPHApN.js 466,076`；scp `/tmp/lan-f7.tgz` 到 `/opt/lan` 解开，删旧 `index-eEHTo1oE.css` / `index-B5aLl3YM.js`；线上 `/` 200、两个 assets 200、`/legacy/` 200（纯静态，不 restart）。
 - APK：`bash 05-工具/build-apk.sh 0.8 14`（构建时把 `<your-server>` 临时替换成真实地址，仓库里保持占位符）→ `07-分发/AI星球-0.8.apk` 与 `04-安卓/out/AI星球-0.8.apk` 都是 **333,237 字节**，签名证书 SHA-256 `2d761767…c8320f`（与 0.7 同证书，能覆盖安装）。
 - 四个坑：① 这台机器的 git-bash 里没有 `sha256sum`，算哈希用 `certutil -hashfile` 或 PowerShell `Get-FileHash`；② 发布包 `WebView.setWebContentsDebuggingEnabled(false)`，取证只能靠 `evaluateJavascript` + `Log.i`（`logcat -d -s AIStar`）；③ `versionCode` 必须递增，否则 `INSTALL_FAILED_VERSION_DOWNGRADE`（脚本第二个参数）；④ 改完 `MainActivity` 必须重打 APK，只发前端不会生效。
+
+## 四十一、2026-12-17 开 App 纯黑屏：静态资源 gzip + 强缓存 + APK 0.9 加载看门狗（已上线）
+
+### 41.1 现象
+- 用户发来模拟器截图：com.lan.chat 0.8 启动后整屏纯黑，只剩状态栏（`mCurrentFocus=com.lan.chat/.MainActivity`，WebView 底色 #070a12）。
+- 强停重开第一次出现壳自带的「连不上服务器 / 重试」页，第二次（网好时）正常进「消息」页，tab 已是「群聊」。
+
+### 41.2 排查结论：服务器没事，是链路抖动 + 资源太大且每次重下
+- 服务器：`uptime` 34 天、load 0.00、`lan` active（ActiveEnterTimestamp 2026-12-13 00:52:56，没重启过）、内存剩 3GB。
+- 链路（这台机器走 FlClash TUN，curl 源地址 198.18.0.1）：`curl http://43.143.76.76/` 同一分钟内 0.06s / 5.1s / 3.75s / 18.8s 失败 交替；SSH 也一度 `kex_exchange_identification: Connection closed`；网络好时 ping 0% 丢包 33ms。
+- 为什么是黑屏而不是「连不上服务器」：主文档（HTML，1.5KB）已在手，但 466KB 的 JS 包下到一半链路卡死 —— WebView 没触发 `onReceivedError`（连接是通的，只是响应挂起），`showOffline()` 不会被调用，页面就一直空着；壳只给了深色底。
+- 另一个放大器：`server.mjs` 静态回退原来一律 `cache-control: no-cache` 且没有 gzip/ETag/Last-Modified —— 每次冷启动都要原样重下 465,961 字节 JS。
+
+### 41.3 服务端：静态资源 gzip + 哈希资源强缓存（server.mjs 122,154 字节）
+- `import { gzipSync } from 'node:zlib';` + `const gzCache = new Map();`（按 file + mtimeMs + size 缓存压缩结果）。
+- 静态回退块：带哈希的 `/assets/*` 发 `cache-control: public, max-age=31536000, immutable`，其余 `no-cache`；文本类且请求头带 gzip 且 >1024 字节 → `gzipSync(level 6)` + `content-encoding: gzip` + `vary: Accept-Encoding` + `content-length`；否则原样 + `content-length`。
+- 实测（本地 8871 + 线上）：JS 465,961 → **131,799**（-72%）；CSS 47,483 → 8,951；HTML 1,571 → 905（HTML 仍 `no-cache`）；不带 `Accept-Encoding` 的客户端拿原样 465,961。
+- 线上 `http://` 与 `https://…:80` 都验过 200 + gzip + `/assets/*` immutable。
+- 部署：scp `server.mjs` → 线上备份 `/opt/lan/server.mjs.bak-gz` → 覆盖 → `sudo systemctl restart lan` → active。
+
+### 41.4 安卓壳：20 秒加载看门狗（APK 0.9，versionCode 15）
+- `04-安卓/java/com/lan/chat/MainActivity.java` 新增字段 `pageLoaded` / `watchDog` / `loadTimeout`：`loadTimeout` 20 秒后若还没加载完就 `showOffline()`。
+- `WebViewClient` 新增 `onPageStarted`（`pageLoaded=false`、`postDelayed(loadTimeout,20000)`）与 `onPageFinished`（`pageLoaded=true`、取消定时）；`showOffline()` 开头先 `pageLoaded=true` + 取消定时（防止离线页自己的 data URL 又被计时）。
+- 效果：链路挂起时最多 20 秒就切到「连不上服务器 / 重试」，不再无限黑屏；网络正常时 onPageFinished 立刻取消，行为不变。
+- 构建：临时把 `MainActivity.java` / `PushService.java` 的 `<your-server>` 换成 43.143.76.76 → `bash 05-工具/build-apk.sh 0.9 15` → `04-安卓/out/AI星球-0.9.apk` 333,237 字节 → 拷到 `07-分发/AI星球-0.9.apk` → 换回 `<your-server>`（仓库保持占位符）。
+- 验证：`aapt2 dump badging` versionCode 15 / versionName 0.9；classes.dex 含 `watchDog`/`loadTimeout`；`adb install -r` Success；`dumpsys package` versionName=0.9；拉起 12 秒后截图是「消息」页（阿蓝会话，登录态保留，tab 群聊）。启动器按 mtime 取 `07-分发` 最新 APK，会装 0.9。
+
+### 41.5 顺带记录
+- 模拟器 `adb root` 可用（userdebug 镜像），能直接看 `/data/user/0/com.lan.chat/cache/WebView/Default/HTTP Cache/Cache_Data`（里面确实有 467KB 的 bundle 缓存条目），也能证实 WebView 启动时的 `simple_backend_impl ... cache directory inaccessible` 只是一过性报错。
+- 黑屏排查顺序：`adb shell dumpsys window | grep mCurrentFocus` 看前台 → `screencap` 看画面 → `curl -o /dev/null -w` 量链路 → ssh `uptime/systemctl is-active lan` 看服务器。

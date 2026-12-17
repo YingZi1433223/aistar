@@ -26,6 +26,12 @@ public class MainActivity extends Activity {
   private String pushToken = "";
   private final Handler pump = new Handler(Looper.getMainLooper());
   private final Runnable pumpTask = new Runnable() { @Override public void run() { syncPush(); if (visible) pump.postDelayed(this, 5000); } };
+  // 首屏 20 秒还没加载完就切到「连不上服务器」，不让 WebView 一直停在黑屏
+  private boolean pageLoaded = false;
+  private final Handler watchDog = new Handler(Looper.getMainLooper());
+  private final Runnable loadTimeout = new Runnable() {
+    @Override public void run() { if (!pageLoaded) showOffline(); }
+  };
   // 必须带 :80。<your-server> 要换成真实地址（仓库不放真实 IP），并重签证书。
   private static final String BASE = "https://<your-server>:80/";
   private static final int REQ_FILE = 1001;
@@ -95,6 +101,15 @@ public class MainActivity extends Activity {
     });
 
     wv.setWebViewClient(new WebViewClient() {
+      @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap favicon) {
+        pageLoaded = false;
+        watchDog.removeCallbacks(loadTimeout);
+        watchDog.postDelayed(loadTimeout, 20000);
+      }
+      @Override public void onPageFinished(WebView v, String url) {
+        pageLoaded = true;
+        watchDog.removeCallbacks(loadTimeout);
+      }
       @Override public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
         if (req != null && req.isForMainFrame()) showOffline();
       }
@@ -211,6 +226,8 @@ public class MainActivity extends Activity {
   }
 
   private void showOffline() {
+    pageLoaded = true;
+    watchDog.removeCallbacks(loadTimeout);
     String html = "<html><body style='background:#070a12;color:#8b98ab;font:15px sans-serif;"
         + "display:flex;align-items:center;justify-content:center;height:100%;margin:0;text-align:center'>"
         + "<div>连不上服务器<br><br><a href='" + BASE + "' style='color:#5b8cff'>重试</a></div></body></html>";

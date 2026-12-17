@@ -8,6 +8,8 @@ import { readFileSync, writeFileSync, statSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { checkText } from './moderation.mjs';
 import qrcode from './vendor/qrcode.cjs';
+import { gzipSync } from 'node:zlib';
+const gzCache = new Map();
 
 const PUB = fileURLToPath(new URL('./public/', import.meta.url));
 const DBF = fileURLToPath(new URL('./data.json', import.meta.url));
@@ -2116,7 +2118,24 @@ const srv = createServer(async (req, res) => {
       }
     } catch {}
     const buf = await readFile(file);
-    res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+    const ext = extname(file);
+    const mime = MIME[ext] || 'application/octet-stream';
+    const hashed = /[\\/]assets[\\/]/.test(file) && /-[A-Za-z0-9_-]{8,}.[a-z0-9]+$/.test(file);
+    const hdrs = { 'content-type': mime, 'cache-control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache' };
+    if (/^(text\/|application\/javascript|application\/json|image\/svg)/.test(mime) && /\bgzip\b/.test(String(req.headers['accept-encoding'] || '')) && buf.length > 1024) {
+      const st = statSync(file);
+      const hit = gzCache.get(file);
+      let gz;
+      if (hit && hit.mtimeMs === st.mtimeMs && hit.size === buf.length) gz = hit.gz;
+      else { gz = gzipSync(buf, { level: 6 }); gzCache.set(file, { mtimeMs: st.mtimeMs, size: buf.length, gz }); }
+      hdrs['content-encoding'] = 'gzip';
+      hdrs['vary'] = 'Accept-Encoding';
+      hdrs['content-length'] = gz.length;
+      res.writeHead(200, hdrs);
+      return res.end(gz);
+    }
+    hdrs['content-length'] = buf.length;
+    res.writeHead(200, hdrs);
     res.end(buf);
   } catch (e) {
     if (String(e.code) === 'ENOENT') { res.writeHead(404); res.end('not found'); }
